@@ -538,14 +538,13 @@ struct ChannelPreviewSheet: View {
         viewModel.getCurrentProgram(for: channel)
     }
 
-    /// The channel's guide for the next two days, current program excluded.
+    /// The channel's guide as far ahead as it goes, current program excluded.
     private var upcomingPrograms: [EPGProgram] {
         guard let epgID = channel.epgID,
               let schedule = viewModel.epgData[epgID] else { return [] }
         let now = Date()
-        let limit = now.addingTimeInterval(48 * 3600)
         return schedule
-            .filter { $0.stop > now && $0.start < limit && $0.id != currentProgram?.id }
+            .filter { $0.stop > now && $0.id != currentProgram?.id }
             .sorted { $0.start < $1.start }
     }
 

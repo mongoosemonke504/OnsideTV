@@ -227,12 +227,24 @@ struct PlayerInfoPanel: View {
         return desc
     }
 
+    /// Today from midnight, and everything after it that the guide lists.
+    /// It used to stop at the end of today, however far ahead the guide went.
     private var todaySchedule: [EPGProgram] {
         guard let id = channel.epgID, let schedule = viewModel.epgData[id] else { return [] }
-        let cal = Calendar.current
+        let startOfToday = Calendar.current.startOfDay(for: Date())
         return schedule
-            .filter { cal.isDateInToday($0.start) || cal.isDateInToday($0.stop) }
+            .filter { $0.stop > startOfToday }
             .sorted { $0.start < $1.start }
+    }
+
+    /// The day a program heads, when it is the first of a day after today.
+    private func dayHeader(at index: Int) -> String? {
+        let cal = Calendar.current
+        let start = todaySchedule[index].start
+        guard !cal.isDateInToday(start) else { return nil }
+        if index > 0, cal.isDate(todaySchedule[index - 1].start, inSameDayAs: start) { return nil }
+        if cal.isDateInTomorrow(start) { return "TOMORROW" }
+        return start.formatted(.dateTime.weekday(.wide)).uppercased()
     }
 
     /// Channels for the currently-selected browsing category.
@@ -556,10 +568,20 @@ struct PlayerInfoPanel: View {
             VStack(spacing: 0) {
             Color.clear.frame(height: reserve(for: .schedule))
             if todaySchedule.isEmpty {
-                emptyState(icon: "calendar.badge.exclamationmark", message: "No schedule available for today")
+                emptyState(icon: "calendar.badge.exclamationmark", message: "No schedule available")
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(todaySchedule.enumerated()), id: \.element.id) { idx, prog in
+                        if let day = dayHeader(at: idx) {
+                            Text(day)
+                                .font(.system(size: 11, weight: .black))
+                                .kerning(1)
+                                .foregroundStyle(.white.opacity(0.4))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 18)
+                                .padding(.top, 18)
+                                .padding(.bottom, 6)
+                        }
                         let alreadyScheduled = recordingManager.recordings.contains {
                             $0.channelName == channel.name
                                 && abs($0.startTime.timeIntervalSince(prog.start)) < 60
