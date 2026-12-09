@@ -256,7 +256,10 @@ struct CustomVideoPlayerView: SwiftUI.View {
             guard let vm = viewModel, !isRecordingPlayback else { return }
             let active = currentChannel ?? channel
             guard vm.activeGameChannelID == active.id,
-                  let next = vm.takeGameBackup(for: active.id) else { return }
+                  let next = vm.takeGameBackup(for: active.id) else {
+                print("ℹ️ [Player] Struggling, but no other stream of this game to try")
+                return
+            }
             currentChannel = next
             onPlayChannel?(next)
             withAnimation { switchNote = "Stream was busy. Switched to \(next.name)" }

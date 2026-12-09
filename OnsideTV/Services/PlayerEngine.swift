@@ -360,10 +360,15 @@ public class PlayerEngine: NSObject, ObservableObject {
         setupAudioSession()
         if let current = currentURL, current == url, (isPlaying || isBuffering) { return }
         self.currentURL = url
-        if url != recoveringURL { recoveryAttempts = 0 }
+        if url != recoveringURL {
+            recoveryAttempts = 0
+            // Not on the player's own retries of a dead stream: each one used
+            // to start the twelve seconds over, so a stream that never played
+            // was never found to be struggling.
+            resetStruggle()
+        }
         recoveringURL = nil
         self.unexpectedPauseCount = 0
-        resetStruggle()
         // Another stream opened while a PiP window is up: the window closes and
         // the new one plays in the app. Not when the window's own full-screen
         // button brought the player back, which hands over as it always has.
@@ -883,6 +888,7 @@ public class PlayerEngine: NSObject, ObservableObject {
             struggling = playbackFailed || now.timeIntervalSince(askedAt) > 12
         }
         if struggling {
+            print("⚠️ [NebuloEngine] Stream struggling (no picture yet: \(firstPictureAt == nil), early stalls: \(earlyStalls))")
             struggleReported = true
             struggleCount += 1
         }

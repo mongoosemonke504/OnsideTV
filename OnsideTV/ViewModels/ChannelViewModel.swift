@@ -1789,19 +1789,22 @@ class ChannelViewModel: ObservableObject {
         return next
     }
 
-    /// The channels that are provably the same game as `winner`, at its
-    /// quality, best first. Only a proven match counts: a channel merely
+    /// The channels that are provably the same game as `winner`, those at its
+    /// quality first, best first. Only a proven match counts: a channel merely
     /// carrying the same broadcaster could be showing anything.
     nonisolated static func gameBackups(for winner: StreamChannel, in matches: [GameMatch]) -> [StreamChannel] {
         func quality(_ channel: StreamChannel) -> StreamQuality {
             SmartSearchLogic.detectQuality(channel.name, width: channel.width, height: channel.height)
         }
         let target = quality(winner)
-        return Array(matches.lazy
+        let others = matches
             .filter { $0.isGame && $0.channel.id != winner.id && $0.channel.streamURL != winner.streamURL }
             .map(\.channel)
-            .filter { quality($0) == target }
-            .prefix(3))
+        // The same quality first. Another quality only after those, so a game
+        // whose every copy at that quality is down still plays.
+        let same = others.filter { quality($0) == target }
+        let rest = others.filter { quality($0) != target }
+        return Array((same + rest).prefix(4))
     }
     /// Channel → the game it was opened for, set whenever a game tap plays a
     /// channel. The player shows THIS game's score rather than guessing one
