@@ -548,6 +548,12 @@ class ChannelViewModel: ObservableObject {
             
             await MainActor.run {
                 
+                if !silent {
+                    self.isLoading = true
+                    self.loadingStatus = "Loading Playlists..."
+                }
+                
+                
                 if force {
                     self.channels = []
                 }
@@ -560,20 +566,6 @@ class ChannelViewModel: ObservableObject {
                             self.categories = cachedCats
                             self.categorizeSports()
                         }
-                    }
-                }
-
-                // The loading screen only when there is nothing to show yet.
-                // With the channels from last time in hand, the app is usable
-                // straight away and the playlists and guide refresh behind it:
-                // it used to hold the app through "Checking for updates..."
-                // on every open that updated.
-                if !silent {
-                    if self.channels.isEmpty {
-                        self.isLoading = true
-                        self.loadingStatus = "Loading Playlists..."
-                    } else {
-                        self.isLoading = false
                     }
                 }
 
