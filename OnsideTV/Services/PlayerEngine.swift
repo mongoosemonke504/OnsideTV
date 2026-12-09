@@ -74,6 +74,11 @@ public class PlayerEngine: NSObject, ObservableObject {
     @Published public var currentResolution: String = ""
     @Published public var activeBackendName: String = "None" 
     @Published public var playbackFailed: Bool = false
+    /// Goes up by one when a live stream is struggling early on: no picture
+    /// twelve seconds after it was asked for, or stopping to buffer twice, or
+    /// for eight seconds, in its first minute. A game opened from its card
+    /// moves to a quieter copy of itself when it sees this. Once per stream.
+    @Published public private(set) var struggleCount = 0
     
     /// Layout-aware container: Fill/Stretch depend on the screen's current
     /// shape, so a size change (rotation, split-mode toggle) re-applies the
@@ -358,6 +363,7 @@ public class PlayerEngine: NSObject, ObservableObject {
         if url != recoveringURL { recoveryAttempts = 0 }
         recoveringURL = nil
         self.unexpectedPauseCount = 0
+        resetStruggle()
         // Another stream opened while a PiP window is up: the window closes and
         // the new one plays in the app. Not when the window's own full-screen
         // button brought the player back, which hands over as it always has.
@@ -851,7 +857,39 @@ public class PlayerEngine: NSObject, ObservableObject {
     private var smoothSince = Date()
     private var inStall = false
 
+    // Early struggle, for `struggleCount`.
+    private var askedAt = Date()
+    private var firstPictureAt: Date?
+    private var earlyStalls = 0
+    private var struggleReported = false
+
+    private func resetStruggle() {
+        askedAt = Date()
+        firstPictureAt = nil
+        earlyStalls = 0
+        struggleReported = false
+    }
+
+    private func watchForStruggle(at now: Date) {
+        guard !struggleReported, let stream = currentURL, !stream.isFileURL,
+              !stream.absoluteString.contains("/timeshift/"),
+              !userPaused, !vlcSuspendedForPiP, !isPiPSessionActive else { return }
+        var struggling = false
+        if let first = firstPictureAt {
+            if now.timeIntervalSince(first) < 60 {
+                struggling = earlyStalls >= 2 || (inStall && now.timeIntervalSince(lastPictureAt) > 8)
+            }
+        } else {
+            struggling = playbackFailed || now.timeIntervalSince(askedAt) > 12
+        }
+        if struggling {
+            struggleReported = true
+            struggleCount += 1
+        }
+    }
+
     private func notePicture(at now: Date, shown: Int32) {
+        if firstPictureAt == nil { firstPictureAt = now }
         if lastMediaStats.pictures == 0 || shown < lastMediaStats.pictures { smoothSince = now }
         lastPictureAt = now
         inStall = false
@@ -872,6 +910,7 @@ public class PlayerEngine: NSObject, ObservableObject {
             if !inStall {
                 inStall = true
                 AutoBuffer.noteStall(stream)
+                if let first = firstPictureAt, now.timeIntervalSince(first) < 60 { earlyStalls += 1 }
             }
             smoothSince = now
         } else if now.timeIntervalSince(smoothSince) > 300 {
@@ -936,6 +975,7 @@ public class PlayerEngine: NSObject, ObservableObject {
             }
         }
         watchForStalls(at: now)
+        watchForStruggle(at: now)
         if isPlaying && !userPaused,
            now.timeIntervalSince(lastMediaProgressTime) > Self.deadStreamAfter {
             print("🚨 [NebuloEngine] Nothing out of VLC for \(Int(Self.deadStreamAfter))s. Reloading.")

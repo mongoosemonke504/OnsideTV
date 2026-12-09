@@ -1768,6 +1768,41 @@ class ChannelViewModel: ObservableObject {
     // the whole channel UI while the Sports hub warmed matchups in the
     // background.
     var preResolvedCache: [String: StreamChannel] = [:]
+
+    /// Other channels showing the same game, at the same quality, for a
+    /// channel opened from a game card: where the player goes when a stream
+    /// is too crowded to play. Keyed by the channel playing it.
+    var gameBackups: [Int: [StreamChannel]] = [:]
+    /// The channel last opened from a game card. Only that one switches to a
+    /// backup: a channel opened any other way behaves as it always did.
+    var activeGameChannelID: Int?
+
+    /// The next copy of this channel's game to try, taken off the list so
+    /// the same one isn't tried twice. Nil when there is none left.
+    func takeGameBackup(for channelID: Int) -> StreamChannel? {
+        guard var left = gameBackups[channelID], !left.isEmpty else { return nil }
+        let next = left.removeFirst()
+        gameBackups[channelID] = nil
+        gameBackups[next.id] = left
+        activeGameChannelID = next.id
+        launchedGameIDs[next.id] = launchedGameIDs[channelID]
+        return next
+    }
+
+    /// The channels that are provably the same game as `winner`, at its
+    /// quality, best first. Only a proven match counts: a channel merely
+    /// carrying the same broadcaster could be showing anything.
+    nonisolated static func gameBackups(for winner: StreamChannel, in matches: [GameMatch]) -> [StreamChannel] {
+        func quality(_ channel: StreamChannel) -> StreamQuality {
+            SmartSearchLogic.detectQuality(channel.name, width: channel.width, height: channel.height)
+        }
+        let target = quality(winner)
+        return Array(matches.lazy
+            .filter { $0.isGame && $0.channel.id != winner.id && $0.channel.streamURL != winner.streamURL }
+            .map(\.channel)
+            .filter { quality($0) == target }
+            .prefix(3))
+    }
     /// Channel → the game it was opened for, set whenever a game tap plays a
     /// channel. The player shows THIS game's score rather than guessing one
     /// from the channel and the guide, which once put a Kraken score on a
@@ -1811,8 +1846,10 @@ class ChannelViewModel: ObservableObject {
                     channels: inputChannels, hiddenIDs: inputHidden, hiddenCatIDs: hiddenCatIDs,
                     epg: currentEPG, now: now, preferredLanguage: pLang, preferredQuality: pQual)
                 guard let best = ChannelViewModel.provenChannel(matches) else { continue }
+                let backups = ChannelViewModel.gameBackups(for: best, in: matches)
                 await MainActor.run {
                     self.preResolvedCache[search.id] = best
+                    self.gameBackups[best.id] = backups
                     self.prewarmChannel(best)
                 }
             }
@@ -2094,6 +2131,7 @@ class ChannelViewModel: ObservableObject {
 
         if let gid = gameID, let cached = preResolvedCache[gid] {
             launchedGameIDs[cached.id] = gid
+            activeGameChannelID = cached.id
             self.isSearchingGame = false
             withAnimation(.easeInOut(duration: 0.4)) { self.channelToAutoPlay = cached }
             self.prewarmChannel(cached)
@@ -2132,7 +2170,10 @@ class ChannelViewModel: ObservableObject {
 
             // Plays without asking only a channel that is provably the game.
             if let winner = ChannelViewModel.provenChannel(scoredChannels) {
+                let backups = ChannelViewModel.gameBackups(for: winner, in: scoredChannels)
                 await MainActor.run {
+                    self.gameBackups[winner.id] = backups
+                    self.activeGameChannelID = winner.id
                     self.isSearchingGame = false
                     self.suggestedChannels = [winner]
                     withAnimation(.easeInOut(duration: 0.4)) { self.channelToAutoPlay = winner }

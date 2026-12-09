@@ -40,6 +40,8 @@ struct CustomVideoPlayerView: SwiftUI.View {
     @State private var showFullDescription = false
     @State private var descriptionHeight: CGFloat = 0
     @State private var currentStreamURL: URL?
+    /// Shown for a few seconds after moving to a quieter copy of the game.
+    @State private var switchNote: String?
     @Environment(\.scenePhase) var scenePhase
 
 
@@ -245,6 +247,37 @@ struct CustomVideoPlayerView: SwiftUI.View {
         .onChangeCompat(of: playerManager.isPlaying) { playing in
             if playing && showControls {
                 resetTimer()
+            }
+        }
+        // A game opened from its card that won't start, or keeps stopping in
+        // its first minute, is usually on a stream too crowded to keep up:
+        // move to another channel showing the same game at the same quality.
+        .onChangeCompat(of: playerManager.struggleCount) { _ in
+            guard let vm = viewModel, !isRecordingPlayback else { return }
+            let active = currentChannel ?? channel
+            guard vm.activeGameChannelID == active.id,
+                  let next = vm.takeGameBackup(for: active.id) else { return }
+            currentChannel = next
+            onPlayChannel?(next)
+            withAnimation { switchNote = "Stream was busy. Switched to \(next.name)" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                withAnimation { if switchNote?.hasSuffix(next.name) == true { switchNote = nil } }
+            }
+        }
+        .overlay(alignment: .top) {
+            if let note = switchNote {
+                Text(note)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(.black.opacity(0.75)))
+                    .padding(.top, 60)
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
             }
         }
         .onChangeCompat(of: epgTime) { _ in
