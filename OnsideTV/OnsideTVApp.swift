@@ -259,8 +259,7 @@ class BackgroundManager {
     }
 
     private func nextRunDate() -> Date {
-        let last = ChannelViewModel.shared.lastEPGUpdateDate ?? .distantPast
-        let next = last.addingTimeInterval(ChannelViewModel.epgMaxAge)
+        let next = ChannelViewModel.shared.nextEPGUpdateDate
         // Never sooner than 15 minutes out — the system ignores immediate
         // dates anyway, and the update would be redundant right after use.
         return max(next, Date().addingTimeInterval(15 * 60))

@@ -74,7 +74,10 @@ class ChannelViewModel: ObservableObject {
     
     
     @Published var epgData: [String: [EPGProgram]] = [:] {
-        didSet { invalidateEPGLookupCaches() }
+        didSet {
+            invalidateEPGLookupCaches()
+            epgCoverageCache = nil
+        }
     }
     private var epgNameMap: [String: String] = [:] {
         didSet { invalidateEPGLookupCaches() }
@@ -305,10 +308,76 @@ class ChannelViewModel: ObservableObject {
     private var currentLoadTask: Task<Void, Never>? 
     private var currentLoadID: UUID?
     
-    /// The guide is considered stale after this long (12 hours) — both the
-    /// in-app freshness checks and the background refresh scheduling key off
-    /// this single constant.
-    static let epgMaxAge: TimeInterval = 12 * 3600
+    /// The guide is updated when it is this old, whatever else.
+    static let epgMaxAge: TimeInterval = 48 * 3600
+    /// Or sooner, once the listings run out within this long.
+    static let epgMinAhead: TimeInterval = 24 * 3600
+    /// Never sooner than this after the last update: a provider that only
+    /// lists a few hours ahead would otherwise update on every open.
+    static let epgMinGap: TimeInterval = 6 * 3600
+
+    /// Whether the guide needs downloading again.
+    ///
+    /// It used to be twelve hours old, which for someone who opens the app
+    /// once a day was every time. Now it goes by what the guide still covers:
+    /// a guide that runs days ahead is kept until it has under a day left, or
+    /// is two days old, so schedule changes still come in.
+    var isEPGStale: Bool { isEPGStale(at: Date()) }
+
+    func isEPGStale(at now: Date) -> Bool {
+        // A download that failed is tried again in an hour, not at every open.
+        if let retry = epgRetryAfter, now < retry { return false }
+        guard let last = lastEPGUpdateTime, !epgData.isEmpty else { return true }
+        let age = now.timeIntervalSince(last)
+        if age >= Self.epgMaxAge { return true }
+        if age < Self.epgMinGap { return false }
+        guard let end = epgCoverageEnd else { return true }
+        return end.timeIntervalSince(now) < Self.epgMinAhead
+    }
+
+    /// When the guide will next need downloading, for the background refresh.
+    var nextEPGUpdateDate: Date {
+        if let retry = epgRetryAfter, retry > Date() { return retry }
+        guard let last = lastEPGUpdateTime else { return Date() }
+        var next = last.addingTimeInterval(Self.epgMaxAge)
+        if let end = epgCoverageEnd {
+            next = min(next, max(end.addingTimeInterval(-Self.epgMinAhead), last.addingTimeInterval(Self.epgMinGap)))
+        }
+        return next
+    }
+
+    /// How far ahead the guide goes: the middle of every channel's last
+    /// listing, so a few channels listed weeks ahead, or not at all, don't
+    /// decide it.
+    private var epgCoverageEnd: Date? {
+        if let cached = epgCoverageCache { return cached }
+        var ends: [Date] = []
+        ends.reserveCapacity(epgData.count)
+        for programs in epgData.values {
+            if let last = programs.lazy.map(\.stop).max() { ends.append(last) }
+        }
+        guard !ends.isEmpty else { return nil }
+        ends.sort()
+        let end = ends[ends.count / 2]
+        epgCoverageCache = end
+        return end
+    }
+    /// Cleared whenever the guide changes.
+    private var epgCoverageCache: Date?
+
+    private var epgRetryAfter: Date? {
+        get {
+            (UserDefaults.standard.object(forKey: settingsPrefix + "epgRetryAfter") as? TimeInterval)
+                .map(Date.init(timeIntervalSince1970:))
+        }
+        set {
+            if let date = newValue {
+                UserDefaults.standard.set(date.timeIntervalSince1970, forKey: settingsPrefix + "epgRetryAfter")
+            } else {
+                UserDefaults.standard.removeObject(forKey: settingsPrefix + "epgRetryAfter")
+            }
+        }
+    }
 
     private var lastEPGUpdateTime: Date? {
         get {
@@ -427,8 +496,8 @@ class ChannelViewModel: ObservableObject {
         }
 
         
-        if let lastUpdate = lastEPGUpdateTime, now.timeIntervalSince(lastUpdate) < Self.epgMaxAge {
-            print("✅ [ChannelViewModel] EPG is fresh (< 12h). Skipping update.")
+        if !isEPGStale(at: now) {
+            print("✅ [ChannelViewModel] EPG is fresh. Skipping update.")
 
             // The guide is fresh; the only question left is the playlist, and
             // it is trusted for half an hour. This used to fall through to a
@@ -446,7 +515,7 @@ class ChannelViewModel: ObservableObject {
             return
         }
 
-        print("🔄 [ChannelViewModel] EPG is stale (> 12h). triggering update...")
+        print("🔄 [ChannelViewModel] EPG is stale. Updating it behind the home screen...")
         await loadActiveAccounts(silent: false, performEpgCheck: true)
     }
 
@@ -458,8 +527,8 @@ class ChannelViewModel: ObservableObject {
         var shouldUpdateEPG = performEpgCheck
         let now = Date()
         if performEpgCheck && !force {
-            if let last = lastEPGUpdateTime, now.timeIntervalSince(last) < Self.epgMaxAge {
-                print("✅ [ChannelViewModel] EPG is fresh (< 12h). Suppressing EPG update.")
+            if !isEPGStale(at: now) {
+                print("✅ [ChannelViewModel] EPG is fresh. Suppressing EPG update.")
                 shouldUpdateEPG = false
             }
         }
@@ -654,9 +723,13 @@ class ChannelViewModel: ObservableObject {
                         self.epgNameMap = cached.map
                     }
                 }
+                // Silent here: the channels are in, so the download must not
+                // put the full loading screen back up. That was the app locked
+                // for the half minute the guide took; the banner above it
+                // reports the progress instead.
                 Task { [weak self] in
                     guard let self else { return }
-                    await self.updateEPGFromURLs(epgUrls, force: force, silent: silentEpg)
+                    await self.updateEPGFromURLs(epgUrls, force: force, silent: silentEpg || !allChannels.isEmpty)
                 }
             } else {
                 print("✅ [ChannelViewModel] Skipping EPG Update (Fresh or Not Requested).")
@@ -2713,10 +2786,8 @@ class ChannelViewModel: ObservableObject {
     }
 
     func updateEPG(baseURL: URL, user: String, pass: String, force: Bool = false, silent: Bool = false) async {
-        let now = Date()
-        let isStale = lastEPGUpdateTime == nil || now.timeIntervalSince(lastEPGUpdateTime!) >= Self.epgMaxAge
-        
-        
+        let isStale = isEPGStale
+
         if !force && !isStale {
             if let cached = EPGService().loadFromDisk(), !cached.epg.isEmpty {
                 await MainActor.run { 
@@ -2752,9 +2823,8 @@ class ChannelViewModel: ObservableObject {
             print("⏳ [EPG] A fetch is already in flight — skipping this one.")
             return
         }
-        let now = Date()
-        let isStale = lastEPGUpdateTime == nil || now.timeIntervalSince(lastEPGUpdateTime!) >= Self.epgMaxAge
-        
+        let isStale = isEPGStale
+
         let urlsChanged = Set(urls) != Set(lastFetchedEPGUrls)
         if urlsChanged { lastFetchedEPGUrls = urls }
         let shouldForce = force || urlsChanged
@@ -2823,10 +2893,11 @@ class ChannelViewModel: ObservableObject {
                 // then wait twelve hours before trying again.
                 for (id, programs) in self.epgData where epg[id] == nil { epg[id] = programs }
                 for (name, id) in self.epgNameMap where map[name] == nil { map[name] = id }
-                // Again in an hour, not in twelve.
-                self.lastEPGUpdateTime = Date().addingTimeInterval(3600 - Self.epgMaxAge)
+                // Again in an hour, not in two days.
+                self.epgRetryAfter = Date().addingTimeInterval(3600)
             } else {
                 self.lastEPGUpdateTime = Date()
+                self.epgRetryAfter = nil
             }
             if !epg.isEmpty {
                 self.epgData = epg
