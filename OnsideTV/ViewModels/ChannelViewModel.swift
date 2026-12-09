@@ -687,7 +687,6 @@ class ChannelViewModel: ObservableObject {
                 if unreachable.isEmpty { self.lastPlaylistLoadTime = Date() }
             }
             
-            let silentEpg = silent || (hadCachedChannels && !force && !shouldUpdateEPG)
             let shouldUpdateEPG = shouldUpdateEPG && !guideWaits
             
             
@@ -723,13 +722,23 @@ class ChannelViewModel: ObservableObject {
                         self.epgNameMap = cached.map
                     }
                 }
-                // Silent here: the channels are in, so the download must not
-                // put the full loading screen back up. That was the app locked
-                // for the half minute the guide took; the banner above it
-                // reports the progress instead.
-                Task { [weak self] in
-                    guard let self else { return }
-                    await self.updateEPGFromURLs(epgUrls, force: force, silent: silentEpg || !allChannels.isEmpty)
+                // Whether the home screen can show what is on now without the
+                // new guide. When the saved one still covers the next couple
+                // of hours, the update runs behind the banner and the app opens
+                // as soon as the channels are in. When it doesn't, the screen
+                // would be half empty, so the loading screen stays up until the
+                // guide is in.
+                let guideCoversNow = await MainActor.run { () -> Bool in
+                    guard !self.epgData.isEmpty, let end = self.epgCoverageEnd else { return false }
+                    return end.timeIntervalSinceNow > 2 * 3600
+                }
+                if !silent && !guideCoversNow {
+                    await self.updateEPGFromURLs(epgUrls, force: force, silent: false)
+                } else {
+                    Task { [weak self] in
+                        guard let self else { return }
+                        await self.updateEPGFromURLs(epgUrls, force: force, silent: true)
+                    }
                 }
             } else {
                 print("✅ [ChannelViewModel] Skipping EPG Update (Fresh or Not Requested).")
