@@ -164,6 +164,26 @@ struct GDMeeting: Identifiable {
     let awayScore: String
 }
 
+/// One line of the before-the-game comparison: the two teams' season
+/// numbers side by side, with the better one marked when it can be told.
+struct GDCompareRow: Identifiable {
+    enum Better { case away, home, none }
+    let label: String
+    let awayText: String
+    let homeText: String
+    let better: Better
+    var id: String { label }
+}
+
+struct GDInjury: Identifiable {
+    let id: String
+    let name: String
+    let position: String?
+    let status: String
+    let injury: String?
+    let isHome: Bool
+}
+
 struct GDLeaderRow: Identifiable {
     let id: String
     let category: String
@@ -1490,6 +1510,151 @@ final class GameDetailViewModel: ObservableObject {
 
     var seasonSeriesText: String? {
         summary?.seasonseries?.first?.summary
+    }
+
+    // MARK: Before the game
+
+    var isPregame: Bool { statusState == "pre" }
+
+    /// ESPN's chance of each side winning, 0...1, before the game.
+    var winChance: (away: Double, home: Double)? {
+        guard let p = summary?.predictor,
+              let h = Double(p.homeTeam?.gameProjection ?? ""),
+              let a = Double(p.awayTeam?.gameProjection ?? ""),
+              h + a > 0 else { return nil }
+        // The predictor names its sides by team id; trust that over its keys.
+        if let id = p.homeTeam?.id, !id.isEmpty, id == awaySide.id {
+            return (h / (h + a), a / (h + a))
+        }
+        return (a / (h + a), h / (h + a))
+    }
+
+    private var isSoccerGame: Bool { request.leagueCode != nil || request.sport.isSoccer }
+
+    /// The two teams' season so far, side by side: where they stand, their
+    /// records, then every season average ESPN sends before a game.
+    var seasonComparison: [GDCompareRow] {
+        var rows: [GDCompareRow] = []
+        var seen = Set<String>()
+        let soccer = isSoccerGame
+        func add(_ label: String, _ away: String?, _ home: String?, lowerIsBetter: Bool? = nil, record: Bool = false) {
+            guard let away, let home, !away.isEmpty, !home.isEmpty,
+                  seen.insert(label.lowercased()).inserted else { return }
+            rows.append(GDCompareRow(label: label, awayText: away, homeText: home,
+                                     better: Self.better(away, home, label: label, lowerIsBetter: lowerIsBetter,
+                                                         record: record, soccer: soccer)))
+        }
+
+        let entries = summary?.standings?.groups?.flatMap { $0.standings?.entries ?? [] } ?? []
+        func stat(_ teamID: String, _ name: String) -> String? {
+            guard !teamID.isEmpty, let entry = entries.first(where: { $0.id == teamID }),
+                  let value = entry.stats?.first(where: { $0.name == name })?.displayValue,
+                  !value.isEmpty, value != "-" else { return nil }
+            return value
+        }
+        func record(_ homeAway: String, _ types: [String]) -> String? {
+            let records = side(homeAway)?.record ?? []
+            for type in types {
+                if let r = records.first(where: { $0.type == type }), let v = r.summary ?? r.displayValue, !v.isEmpty { return v }
+            }
+            return nil
+        }
+        let aid = awaySide.id, hid = homeSide.id
+
+        if soccer {
+            add("Position", stat(aid, "rank").map(Self.ordinal), stat(hid, "rank").map(Self.ordinal), lowerIsBetter: true)
+            add("Points", stat(aid, "points"), stat(hid, "points"))
+            func wdl(_ id: String) -> String? {
+                guard let w = stat(id, "wins"), let d = stat(id, "ties"), let l = stat(id, "losses") else { return nil }
+                return "\(w)-\(d)-\(l)"
+            }
+            add("Won-Drawn-Lost", wdl(aid) ?? record("away", ["total"]), wdl(hid) ?? record("home", ["total"]), record: true)
+            add("Played", stat(aid, "gamesPlayed"), stat(hid, "gamesPlayed"), lowerIsBetter: false)
+            add("Goal Difference", stat(aid, "pointDifferential"), stat(hid, "pointDifferential"))
+        } else {
+            add("Record", record("away", ["total"]), record("home", ["total"]), record: true)
+            add("Away / Home Record", record("away", ["road", "away"]), record("home", ["home"]), record: true)
+            add("Conference Record", record("away", ["vsconf"]), record("home", ["vsconf"]), record: true)
+            add("Win %", stat(aid, "winPercent"), stat(hid, "winPercent"))
+            add("Games Back", stat(aid, "gamesBehind"), stat(hid, "gamesBehind"), lowerIsBetter: true)
+        }
+
+        // Season averages: the same block that carries the game's own numbers
+        // once it starts.
+        if let teams = summary?.boxscore?.teams, teams.count == 2 {
+            let home = teams.first { $0.homeAway == "home" } ?? teams[1]
+            let away = teams.first { $0.homeAway == "away" } ?? teams[0]
+            var awayBy: [String: String] = [:]
+            for s in away.statistics ?? [] {
+                if let l = s.label ?? s.name, let v = s.displayValue, awayBy[l] == nil { awayBy[l] = v }
+            }
+            for s in home.statistics ?? [] {
+                guard let l = s.label ?? s.name else { continue }
+                add(Self.prettyStatLabel(l), awayBy[l], s.displayValue, record: l.lowercased().contains("last ten"))
+            }
+        }
+        return rows
+    }
+
+    nonisolated private static func ordinal(_ raw: String) -> String {
+        guard let n = Int(raw) else { return raw }
+        let tens = n % 100, ones = n % 10
+        let suffix = (11...13).contains(tens) ? "th" : (ones == 1 ? "st" : ones == 2 ? "nd" : ones == 3 ? "rd" : "th")
+        return "\(n)\(suffix)"
+    }
+
+    /// A number out of "+10", "-3", ".750", "45%", "1st".
+    nonisolated private static func signedNumber(_ s: String) -> Double? {
+        var out = ""
+        for ch in s.trimmingCharacters(in: .whitespaces) {
+            if ch.isNumber || ch == "." || (out.isEmpty && (ch == "-" || ch == "+")) { out.append(ch) }
+            else if !out.isEmpty { break }
+        }
+        if out == "+" || out == "-" { return nil }
+        return Double(out.replacingOccurrences(of: "+", with: ""))
+    }
+
+    /// How good a record is: points per game for football's W-D-L, win share
+    /// for everything else.
+    nonisolated private static func recordScore(_ s: String, soccer: Bool) -> Double? {
+        let parts = s.split(separator: "-").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count >= 2 else { return nil }
+        let games = parts.reduce(0, +)
+        guard games > 0 else { return nil }
+        if soccer && parts.count == 3 { return (3 * parts[0] + parts[1]) / (3 * games) }
+        return parts[0] / games
+    }
+
+    nonisolated private static func better(_ away: String, _ home: String, label: String,
+                                           lowerIsBetter: Bool?, record: Bool, soccer: Bool) -> GDCompareRow.Better {
+        let l = label.lowercased()
+        if l.contains("streak") || l == "played" { return .none }
+        let a = record ? recordScore(away, soccer: soccer) : signedNumber(away)
+        let h = record ? recordScore(home, soccer: soccer) : signedNumber(home)
+        guard let a, let h, a != h else { return .none }
+        let lower = lowerIsBetter ?? ["against", "allowed", "turnover", "conceded", "foul", "penalt",
+                                      "giveaway", "sacked", "interceptions thrown", "losses"].contains { l.contains($0) }
+        return (a < h) == lower ? .away : .home
+    }
+
+    /// Who is out or doubtful, away side first.
+    var injuries: [GDInjury] {
+        let homeID = homeSide.id
+        var away: [GDInjury] = [], home: [GDInjury] = []
+        for team in summary?.injuries ?? [] {
+            let isHome = team.team?.id == homeID
+            for (i, item) in (team.injuries ?? []).enumerated() {
+                guard let athlete = item.athlete, let name = athlete.displayName ?? athlete.shortName else { continue }
+                let row = GDInjury(id: (athlete.id ?? "\(i)") + (isHome ? "h" : "a"),
+                                   name: name,
+                                   position: athlete.position?.abbreviation,
+                                   status: item.status ?? "Out",
+                                   injury: item.details?.type,
+                                   isHome: isHome)
+                if isHome { home.append(row) } else { away.append(row) }
+            }
+        }
+        return away + home
     }
 
     // MARK: Leaders

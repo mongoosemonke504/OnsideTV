@@ -77,8 +77,7 @@ struct StandingsRowView: View {
     var fallbackRank: Int? = nil
 
     private var zoneColor: Color? {
-        guard let hex = row.noteColor, !hex.isEmpty else { return nil }
-        return Color(hex: hex.hasPrefix("#") ? hex : "#\(hex)")
+        StandingsZones.color(text: row.noteText, hex: row.noteColor)
     }
 
     private var rankText: String {
@@ -126,7 +125,7 @@ struct StandingsRowView: View {
             if let zoneColor {
                 Rectangle()
                     .fill(zoneColor)
-                    .frame(width: 3)
+                    .frame(width: 4)
             }
         }
     }
@@ -160,6 +159,47 @@ struct StandingsBoard: View {
     }
 }
 
+/// The colours of the zone bars. ESPN's own are pale greens and grey-blues,
+/// and in several leagues it gives the Europa League and the Conference
+/// League the very same one, so the bars couldn't be told apart. Each kind
+/// of place gets its own clearly different colour here instead, the same in
+/// every league, with red kept for going down.
+enum StandingsZones {
+    static let blue = Color(red: 0.23, green: 0.51, blue: 0.96)
+    static let cyan = Color(red: 0.13, green: 0.83, blue: 0.93)
+    static let orange = Color(red: 0.98, green: 0.45, blue: 0.09)
+    static let yellow = Color(red: 0.98, green: 0.80, blue: 0.08)
+    static let green = Color(red: 0.13, green: 0.77, blue: 0.37)
+    static let purple = Color(red: 0.66, green: 0.33, blue: 0.97)
+    static let red = Color(red: 0.94, green: 0.27, blue: 0.27)
+    private static let others: [Color] = [blue, orange, green, cyan, purple, yellow]
+
+    static func color(text: String?, hex: String?) -> Color? {
+        guard let text, !text.isEmpty else {
+            // No description to go by: ESPN's colour, if there is one.
+            guard let hex, !hex.isEmpty else { return nil }
+            let clean = hex.drop { $0 == "#" }
+            return Color(hex: "#\(clean)")
+        }
+        let t = text.lowercased()
+        let playoff = t.contains("playoff") || t.contains("play-off") || t.contains("play off")
+        if t.contains("relegat") { return playoff ? purple : red }
+        if t.contains("eliminated") { return red }
+        if t.contains("conference league") { return green }
+        if t.contains("europa league") { return t.contains("qualif") ? yellow : orange }
+        if t.contains("champions league") { return t.contains("qualif") ? cyan : blue }
+        if t.contains("promotion") { return playoff ? cyan : blue }
+        if t.contains("unseeded") { return yellow }
+        if t.contains("seeded") { return cyan }
+        if t.contains("round of 16") || t.contains("best-of-3") || t.contains("round one") { return blue }
+        if t.contains("wild card") { return yellow }
+        if playoff || t.contains("qualif") { return blue }
+        // Anything else: the same colour every time for the same words.
+        let sum = t.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return others[sum % others.count]
+    }
+}
+
 /// Key for the coloured zone bars — "Champions League", "Europa League",
 /// "Relegation" — built from whatever notes ESPN actually attached.
 struct StandingsLegend: View {
@@ -169,10 +209,9 @@ struct StandingsLegend: View {
         var seen = Set<String>()
         var out: [(Color, String)] = []
         for row in rows {
-            guard let hex = row.noteColor, !hex.isEmpty,
-                  let text = row.noteText, !text.isEmpty,
+            guard let text = row.noteText, !text.isEmpty,
                   seen.insert(text).inserted,
-                  let c = Color(hex: hex.hasPrefix("#") ? hex : "#\(hex)") else { continue }
+                  let c = StandingsZones.color(text: text, hex: row.noteColor) else { continue }
             out.append((c, text))
         }
         return out

@@ -42,11 +42,15 @@ nonisolated struct GameSummary: Codable, Sendable {
     let commentary: [GSCommentaryItem]?
     let standings: GSStandings?
     let situation: GSSituation?
+    /// Before a game: ESPN's chance of each side winning.
+    let predictor: GSPredictor?
+    /// Before a game: who is out or doubtful on each side.
+    let injuries: [GSTeamInjuries]?
 
     enum CodingKeys: String, CodingKey {
         case header, boxscore, rosters, keyEvents, headToHeadGames,
              lastFiveGames, gameInfo, winprobability, leaders, seasonseries,
-             commentary, standings, situation
+             commentary, standings, situation, predictor, injuries
     }
 
     init(from decoder: Decoder) throws {
@@ -64,7 +68,38 @@ nonisolated struct GameSummary: Codable, Sendable {
         commentary = try? c.decodeIfPresent([GSCommentaryItem].self, forKey: .commentary)
         standings = try? c.decodeIfPresent(GSStandings.self, forKey: .standings)
         situation = try? c.decodeIfPresent(GSSituation.self, forKey: .situation)
+        predictor = try? c.decodeIfPresent(GSPredictor.self, forKey: .predictor)
+        injuries = try? c.decodeIfPresent([GSTeamInjuries].self, forKey: .injuries)
     }
+}
+
+// MARK: - Before the game
+
+nonisolated struct GSPredictor: Codable, Sendable {
+    let homeTeam: GSPredictorSide?
+    let awayTeam: GSPredictorSide?
+}
+
+nonisolated struct GSPredictorSide: Codable, Sendable {
+    let id: String?
+    /// Chance of winning, as a percentage string ("74").
+    let gameProjection: String?
+}
+
+nonisolated struct GSTeamInjuries: Codable, Sendable {
+    let team: GSTeam?
+    let injuries: [GSInjury]?
+}
+
+nonisolated struct GSInjury: Codable, Sendable {
+    let athlete: GSAthlete?
+    let status: String?
+    let details: GSInjuryDetails?
+}
+
+nonisolated struct GSInjuryDetails: Codable, Sendable {
+    /// What is hurt: "Hamstring", "Foot".
+    let type: String?
 }
 
 // MARK: - Live situation

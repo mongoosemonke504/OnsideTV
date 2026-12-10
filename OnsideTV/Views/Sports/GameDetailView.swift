@@ -903,7 +903,10 @@ struct GameDetailContentView: View, Equatable {
             return tabs
         }
         var tabs: [GDTab] = [.overview]
-        if !detail.allStats.isEmpty || (!isSoccer && hasBoxScore) { tabs.append(.stats) }
+        if detail.isPregame {
+            // The overview already shows the first rows of the comparison.
+            if detail.seasonComparison.count > Self.overviewComparisonRows { tabs.append(.stats) }
+        } else if !detail.allStats.isEmpty || (!isSoccer && hasBoxScore) { tabs.append(.stats) }
         if !detail.standingsGroups.isEmpty { tabs.append(.table) }
         return tabs
     }
@@ -1441,7 +1444,18 @@ struct GameDetailContentView: View, Equatable {
         } else if let momentum = detail.derivedMomentum {
             momentumSection(momentum, caption: "MOMENTUM")
         }
-        if detail.possessionBar != nil || !detail.mainStats.isEmpty {
+        if detail.isPregame {
+            // Before kick-off the stat block holds season averages, not the
+            // game's, so it's shown as the two teams compared instead.
+            if let chance = detail.winChance {
+                winChanceSection(chance)
+            }
+            let comparison = detail.seasonComparison
+            if !comparison.isEmpty {
+                comparisonSection(Array(comparison.prefix(Self.overviewComparisonRows)),
+                                  more: comparison.count > Self.overviewComparisonRows)
+            }
+        } else if detail.possessionBar != nil || !detail.mainStats.isEmpty {
             mainStatsSection
         }
         if isSoccer && !detail.shots.isEmpty {
@@ -1458,13 +1472,22 @@ struct GameDetailContentView: View, Equatable {
         if !detail.topPerformers.isEmpty {
             performersSection
         }
+        if detail.isPregame && !detail.injuries.isEmpty {
+            injuriesSection
+        }
         h2hSection
         venueSection
     }
 
+    private static let overviewComparisonRows = 8
+
     @ViewBuilder
     private var statsTab: some View {
-        if !detail.allStats.isEmpty {
+        if detail.isPregame {
+            if !detail.seasonComparison.isEmpty {
+                comparisonSection(detail.seasonComparison, more: false)
+            }
+        } else if !detail.allStats.isEmpty {
             sectionCard("Team Stats") {
                 VStack(spacing: 14) {
                     if let possession = detail.possessionBar {
@@ -2497,7 +2520,7 @@ struct GameDetailContentView: View, Equatable {
     }
 
     private var performersCard: some View {
-        sectionCard("Top Performers") {
+        sectionCard(detail.isPregame ? "Season Leaders" : "Top Performers") {
             VStack(spacing: 10) {
                 ForEach(detail.topPerformers) { leader in
                     HStack(spacing: 10) {
@@ -2581,6 +2604,167 @@ struct GameDetailContentView: View, Equatable {
                 }
             }
         }
+    }
+
+    // MARK: Before the game
+
+    private func winChanceSection(_ chance: (away: Double, home: Double)) -> some View {
+        sectionCard("Win Chance") {
+            VStack(spacing: 8) {
+                HStack {
+                    chanceLabel(detail.awaySide, chance.away)
+                    Spacer()
+                    chanceLabel(detail.homeSide, chance.home)
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        Capsule()
+                            .fill(detail.awaySide.color)
+                            .frame(width: max(4, geo.size.width * chance.away - 1))
+                        Capsule()
+                            .fill(detail.homeSide.color)
+                            .frame(width: max(4, geo.size.width * chance.home - 1))
+                    }
+                }
+                .frame(height: 8)
+                Text("ESPN Matchup Predictor")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func chanceLabel(_ side: GDTeamSide, _ value: Double) -> some View {
+        HStack(spacing: 6) {
+            if let logo = side.logo {
+                CachedAsyncImage(urlString: logo, size: CGSize(width: 20, height: 20))
+                    .frame(width: 20, height: 20)
+            }
+            Text("\(Int((value * 100).rounded()))%")
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+        }
+    }
+
+    /// The two teams' season numbers side by side, the better of each pair
+    /// picked out in that team's colour.
+    private func comparisonSection(_ rows: [GDCompareRow], more: Bool) -> some View {
+        sectionCard("Season Comparison") {
+            VStack(spacing: 0) {
+                HStack {
+                    compareTeam(detail.awaySide)
+                    Spacer()
+                    compareTeam(detail.homeSide)
+                }
+                .padding(.bottom, 6)
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 {
+                        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+                    }
+                    HStack(spacing: 8) {
+                        compareValue(row.awayText, side: detail.awaySide, best: row.better == .away)
+                            .frame(width: 84, alignment: .leading)
+                        Text(row.label)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                            .frame(maxWidth: .infinity)
+                        compareValue(row.homeText, side: detail.homeSide, best: row.better == .home)
+                            .frame(width: 84, alignment: .trailing)
+                    }
+                    .padding(.vertical, 8)
+                }
+                if more {
+                    Button { switchTab(to: .stats) } label: {
+                        HStack(spacing: 4) {
+                            Text("All season stats")
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func compareTeam(_ side: GDTeamSide) -> some View {
+        HStack(spacing: 6) {
+            if let logo = side.logo {
+                CachedAsyncImage(urlString: logo, size: CGSize(width: 22, height: 22))
+                    .frame(width: 22, height: 22)
+            }
+            Text(side.abbreviation)
+                .font(.system(size: 13, weight: .black))
+                .foregroundStyle(.white.opacity(0.85))
+        }
+    }
+
+    private func compareValue(_ text: String, side: GDTeamSide, best: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 14, weight: best ? .heavy : .semibold, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(best ? Color.white : Color.white.opacity(0.6))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(best ? side.color.opacity(0.6) : Color.clear))
+    }
+
+    private var injuriesSection: some View {
+        let all = detail.injuries
+        let away = all.filter { !$0.isHome }
+        let home = all.filter { $0.isHome }
+        return sectionCard("Injuries") {
+            VStack(alignment: .leading, spacing: 14) {
+                if !away.isEmpty { injuryGroup(detail.awaySide, away) }
+                if !home.isEmpty { injuryGroup(detail.homeSide, home) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func injuryGroup(_ side: GDTeamSide, _ list: [GDInjury]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            compareTeam(side)
+            ForEach(list) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Text(item.name)
+                                .font(.system(size: 14, weight: .semibold))
+                            if let position = item.position {
+                                Text(position)
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if let injury = item.injury {
+                            Text(injury)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Text(item.status)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(injuryColor(item.status))
+                }
+            }
+        }
+    }
+
+    private func injuryColor(_ status: String) -> Color {
+        let s = status.lowercased()
+        if s.contains("out") || s.contains("injured reserve") || s.contains("suspen") { return .red }
+        if s.contains("doubt") || s.contains("question") || s.contains("day-to-day") || s.contains("game time") { return .orange }
+        return .white.opacity(0.7)
     }
 
     private func formColumn(side: GDTeamSide, results: [String]) -> some View {
