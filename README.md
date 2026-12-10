@@ -11,6 +11,11 @@
   <a href="https://discord.gg/msq2tcd5Rg"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
+
+
+https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2
+
+
 Live sports scores and a TV player in one iPhone app. It used to be called Nebulo, same app with a new name.
 
 Check the scores, tap a game, and it finds the channel that's showing it on your own TV service.
