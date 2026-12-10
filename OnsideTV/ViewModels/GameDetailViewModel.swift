@@ -1574,6 +1574,16 @@ final class GameDetailViewModel: ObservableObject {
             return nil
         }
         let aid = awaySide.id, hid = homeSide.id
+        // Fetched separately when the game data had too few season numbers.
+        func addExtra() {
+            guard let awayLines = seasonExtra["away"], let homeLines = seasonExtra["home"] else { return }
+            var homeBy: [String: GDSeasonLine] = [:]
+            for line in homeLines where homeBy[line.label] == nil { homeBy[line.label] = line }
+            for line in awayLines {
+                guard let h = homeBy[line.label] else { continue }
+                add(line.label, line.value, h.value, lowerIsBetter: line.lowerIsBetter, record: line.record)
+            }
+        }
 
         if soccer {
             add("Position", stat(aid, "rank").map(Self.ordinal), stat(hid, "rank").map(Self.ordinal), lowerIsBetter: true)
@@ -1583,8 +1593,10 @@ final class GameDetailViewModel: ObservableObject {
                 return "\(w)-\(d)-\(l)"
             }
             add("Won-Drawn-Lost", wdl(aid) ?? record("away", ["total"]), wdl(hid) ?? record("home", ["total"]), record: true)
-            add("Played", stat(aid, "gamesPlayed"), stat(hid, "gamesPlayed"), lowerIsBetter: false)
             add("Goal Difference", stat(aid, "pointDifferential"), stat(hid, "pointDifferential"))
+            // Form and goals per game next, ahead of the season totals.
+            addExtra()
+            add("Played", stat(aid, "gamesPlayed"), stat(hid, "gamesPlayed"), lowerIsBetter: false)
         } else {
             add("Record", record("away", ["total"]), record("home", ["total"]), record: true)
             add("Away / Home Record", record("away", ["road", "away"]), record("home", ["home"]), record: true)
@@ -1608,15 +1620,7 @@ final class GameDetailViewModel: ObservableObject {
             }
         }
 
-        // Fetched separately when the game data had no season numbers.
-        if let awayLines = seasonExtra["away"], let homeLines = seasonExtra["home"] {
-            var homeBy: [String: GDSeasonLine] = [:]
-            for line in homeLines where homeBy[line.label] == nil { homeBy[line.label] = line }
-            for line in awayLines {
-                guard let h = homeBy[line.label] else { continue }
-                add(line.label, line.value, h.value, lowerIsBetter: line.lowerIsBetter, record: line.record)
-            }
-        }
+        addExtra()
         return rows
     }
 
@@ -1626,22 +1630,32 @@ final class GameDetailViewModel: ObservableObject {
     /// send no season numbers with a game that hasn't started. Their results
     /// and team stats are fetched instead, once per card.
     private func loadSeasonExtraIfNeeded() {
-        guard !seasonExtraStarted, isPregame, !isSoccerGame else { return }
-        switch request.sport {
-        case .f1, .golf, .tennis, .mma, .pinned: return
-        default: break
+        guard !seasonExtraStarted, isPregame else { return }
+        let soccer = isSoccerGame
+        let path: String?
+        if soccer {
+            // Football's game data has the table but only three season
+            // totals, so its clubs' results are always fetched.
+            path = request.leagueCode.map { "soccer/\($0)" } ?? request.sport.apiPath
+        } else {
+            switch request.sport {
+            case .f1, .golf, .tennis, .mma, .pinned: return
+            default: break
+            }
+            let boxHasStats = summary?.boxscore?.teams?.contains { team in
+                (team.statistics ?? []).contains { $0.displayValue != nil }
+            } ?? false
+            guard !boxHasStats else { return }
+            path = request.sport.apiPath
         }
-        let boxHasStats = summary?.boxscore?.teams?.contains { team in
-            (team.statistics ?? []).contains { $0.displayValue != nil }
-        } ?? false
-        guard !boxHasStats, let path = request.sport.apiPath else { return }
+        guard let path else { return }
         let aid = awaySide.id, hid = homeSide.id
         guard !aid.isEmpty, !hid.isEmpty else { return }
         seasonExtraStarted = true
         let sport = request.sport
         Task { [weak self] in
-            async let a = Self.seasonLines(path: path, teamID: aid, sport: sport)
-            async let h = Self.seasonLines(path: path, teamID: hid, sport: sport)
+            async let a = Self.seasonLines(path: path, teamID: aid, sport: sport, soccer: soccer, side: "away")
+            async let h = Self.seasonLines(path: path, teamID: hid, sport: sport, soccer: soccer, side: "home")
             let (away, home) = await (a, h)
             guard let self, !away.isEmpty, !home.isEmpty else { return }
             self.seasonExtra = ["away": away, "home": home]
@@ -1664,12 +1678,83 @@ final class GameDetailViewModel: ObservableObject {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    nonisolated private static func seasonLines(path: String, teamID: String, sport: SportType) async -> [GDSeasonLine] {
+    nonisolated private static func seasonLines(path: String, teamID: String, sport: SportType,
+                                                soccer: Bool, side: String) async -> [GDSeasonLine] {
         let base = "https://site.api.espn.com/apis/site/v2/sports/\(path)/teams/\(teamID)"
+        if soccer {
+            return soccerLines(await json("\(base)/schedule"), teamID: teamID, side: side)
+        }
         async let scheduleJSON = json("\(base)/schedule")
         async let statsJSON = json("\(base)/statistics")
         let (schedule, stats) = await (scheduleJSON, statsJSON)
         return resultLines(schedule, teamID: teamID, unit: scoreUnit(sport)) + statLines(stats, sport: sport)
+    }
+
+    /// One finished game from a team's schedule, from that team's side.
+    private struct PlayedGame {
+        let date: String
+        let mine: Double
+        let theirs: Double
+        let atHome: Bool
+    }
+
+    nonisolated private static func playedGames(_ json: [String: Any]?, teamID: String) -> [PlayedGame] {
+        guard let events = json?["events"] as? [[String: Any]] else { return [] }
+        func score(_ c: [String: Any]) -> Double? {
+            if let s = c["score"] as? [String: Any] { return (s["value"] as? Double) ?? Double(s["displayValue"] as? String ?? "") }
+            if let s = c["score"] as? String { return Double(s) }
+            return nil
+        }
+        func id(_ c: [String: Any]) -> String? {
+            (c["id"] as? String) ?? ((c["team"] as? [String: Any])?["id"] as? String)
+        }
+        var games: [PlayedGame] = []
+        for event in events {
+            guard let comp = (event["competitions"] as? [[String: Any]])?.first,
+                  let type = (comp["status"] as? [String: Any])?["type"] as? [String: Any],
+                  (type["completed"] as? Bool) == true,
+                  let sides = comp["competitors"] as? [[String: Any]], sides.count == 2,
+                  let me = sides.first(where: { id($0) == teamID }),
+                  let them = sides.first(where: { id($0) != teamID }),
+                  let mine = score(me), let theirs = score(them) else { continue }
+            games.append(PlayedGame(date: (event["date"] as? String) ?? "", mine: mine, theirs: theirs,
+                                    atHome: (me["homeAway"] as? String) == "home"))
+        }
+        return games.sorted { $0.date < $1.date }
+    }
+
+    /// Football: goals for and against per game, clean sheets, form, and
+    /// how each side does where it's playing (the away club away, the home
+    /// club at home), from this competition's results.
+    nonisolated private static func soccerLines(_ json: [String: Any]?, teamID: String, side: String) -> [GDSeasonLine] {
+        let games = playedGames(json, teamID: teamID)
+        guard !games.isEmpty else { return [] }
+        func wdl<C: Collection>(_ list: C) -> String where C.Element == PlayedGame {
+            let w = list.filter { $0.mine > $0.theirs }.count
+            let d = list.filter { $0.mine == $0.theirs }.count
+            return "\(w)-\(d)-\(list.count - w - d)"
+        }
+        let n = Double(games.count)
+        let venue = games.filter { $0.atHome == (side == "home") }
+        var lines = [
+            GDSeasonLine(label: "Won-Drawn-Lost", value: wdl(games), record: true),
+            GDSeasonLine(label: "Goals per Game", value: String(format: "%.1f", games.map(\.mine).reduce(0, +) / n)),
+            GDSeasonLine(label: "Conceded per Game", value: String(format: "%.1f", games.map(\.theirs).reduce(0, +) / n), lowerIsBetter: true),
+            GDSeasonLine(label: "Clean Sheets", value: "\(games.filter { $0.theirs == 0 }.count)"),
+            GDSeasonLine(label: "Failed to Score", value: "\(games.filter { $0.mine == 0 }.count)", lowerIsBetter: true),
+        ]
+        if !venue.isEmpty {
+            lines.insert(GDSeasonLine(label: "Away / Home Record", value: wdl(venue), record: true), at: 1)
+        }
+        if games.count >= 3 {
+            lines.insert(GDSeasonLine(label: "Last 5", value: wdl(games.suffix(5)), record: true), at: 1)
+        }
+        if let last = games.last {
+            func kind(_ g: PlayedGame) -> String { g.mine > g.theirs ? "W" : g.mine < g.theirs ? "L" : "D" }
+            let run = games.reversed().prefix { kind($0) == kind(last) }.count
+            lines.append(GDSeasonLine(label: "Streak", value: "\(kind(last))\(run)"))
+        }
+        return lines
     }
 
     /// Record, scoring for and against, last ten and streak, worked out from
