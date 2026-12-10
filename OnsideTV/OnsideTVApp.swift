@@ -146,7 +146,7 @@ struct OnsideTVApp: App {
                         await scoreViewModel.fetchScores(forceRefresh: true, silent: true)
                     }
                 }
-                .onChange(of: scenePhase) { phase in
+                .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         Task { await channelViewModel.handleAppActivation() }
                         // Live Activities froze while the app was away —
