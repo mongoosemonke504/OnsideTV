@@ -183,7 +183,7 @@ enum GameCardWash {
     static func vivid(_ color: Color) -> Color {
         var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard UIColor(color).getHue(&h, saturation: &sat, brightness: &b, alpha: &a), sat > 0.12 else { return color }
-        return Color(hue: h, saturation: min(1, sat * 1.25 + 0.05), brightness: min(0.95, max(b, 0.5)), opacity: a)
+        return Color(hue: h, saturation: min(1, sat * 1.12), brightness: min(0.88, max(b, 0.45)), opacity: a)
     }
 
     /// The wash for one side: the club's colour, corrected only partly when
@@ -195,11 +195,10 @@ enum GameCardWash {
     }
 }
 
-/// The two team colours as halves of the card, away on the left and home on
-/// the right, meeting in the middle and fading out down the card. They used
-/// to be two corner glows that each reached past the middle, the home one
-/// drawn over the away, so a strong colour on one side (the Panthers' blue)
-/// covered most of the other (the Saints' gold).
+/// The two team colours as glows from the card's top corners, away from the
+/// left and home from the right, mixing across the middle while each side
+/// still reads as its team's. A little stronger than they first were, with
+/// the home glow kept a touch lighter because it's drawn over the away one.
 struct GameCardWashView: View {
     let away: Color
     let home: Color
@@ -208,26 +207,14 @@ struct GameCardWashView: View {
         ZStack {
             GameCardWash.base
             LinearGradient(
-                stops: [
-                    .init(color: away, location: 0),
-                    .init(color: away, location: 0.3),
-                    .init(color: home, location: 0.7),
-                    .init(color: home, location: 1),
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
+                colors: [away.opacity(0.78), .clear],
+                startPoint: .topLeading,
+                endPoint: UnitPoint(x: 0.68, y: 0.78)
             )
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white.opacity(0.85), location: 0.3),
-                        .init(color: .white.opacity(0.35), location: 0.6),
-                        .init(color: .clear, location: 0.9),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+            LinearGradient(
+                colors: [home.opacity(0.66), .clear],
+                startPoint: .topTrailing,
+                endPoint: UnitPoint(x: 0.32, y: 0.78)
             )
         }
     }
