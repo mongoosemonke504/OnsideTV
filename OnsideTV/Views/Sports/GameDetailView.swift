@@ -175,11 +175,6 @@ final class PlayerSheetHost: ObservableObject {
 /// so the two always match. Strong on purpose: the team colours used to sit
 /// at about half strength over grey and read washed out.
 enum GameCardWash {
-    static let awayOpacity = 0.92
-    static let homeOpacity = 0.86
-    /// How far down and across each wash reaches before it fades out.
-    static let awayEnd = UnitPoint(x: 0.75, y: 0.85)
-    static let homeEnd = UnitPoint(x: 0.25, y: 0.85)
     static let base = Color(white: 0.07)
 
     /// A team colour with its saturation lifted and kept out of the murk,
@@ -194,7 +189,47 @@ enum GameCardWash {
     /// The wash for one side: the club's colour, corrected only partly when
     /// its crest would vanish into it, then made vivid.
     static func color(hex: String?, logo: String?, fallback: Color) -> Color {
-        vivid(LogoGlow.field(hex: hex, forLogo: logo, strength: 0.45) ?? fallback)
+        // The crests sit on the header's dark panel, not on the wash, so
+        // they need only a touch of correction.
+        vivid(LogoGlow.field(hex: hex, forLogo: logo, strength: 0.2) ?? fallback)
+    }
+}
+
+/// The two team colours as halves of the card, away on the left and home on
+/// the right, meeting in the middle and fading out down the card. They used
+/// to be two corner glows that each reached past the middle, the home one
+/// drawn over the away, so a strong colour on one side (the Panthers' blue)
+/// covered most of the other (the Saints' gold).
+struct GameCardWashView: View {
+    let away: Color
+    let home: Color
+
+    var body: some View {
+        ZStack {
+            GameCardWash.base
+            LinearGradient(
+                stops: [
+                    .init(color: away, location: 0),
+                    .init(color: away, location: 0.3),
+                    .init(color: home, location: 0.7),
+                    .init(color: home, location: 1),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white, location: 0),
+                        .init(color: .white.opacity(0.85), location: 0.3),
+                        .init(color: .white.opacity(0.35), location: 0.6),
+                        .init(color: .clear, location: 0.9),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
     }
 }
 
@@ -211,19 +246,8 @@ private struct GameCardBackdrop: View {
     }
 
     var body: some View {
-        ZStack {
-            GameCardWash.base
-            LinearGradient(
-                colors: [teamColor(request.game.awayCompetitor).opacity(GameCardWash.awayOpacity), .clear],
-                startPoint: .topLeading,
-                endPoint: GameCardWash.awayEnd
-            )
-            LinearGradient(
-                colors: [teamColor(request.game.homeCompetitor).opacity(GameCardWash.homeOpacity), .clear],
-                startPoint: .topTrailing,
-                endPoint: GameCardWash.homeEnd
-            )
-        }
+        GameCardWashView(away: teamColor(request.game.awayCompetitor),
+                         home: teamColor(request.game.homeCompetitor))
     }
 }
 
@@ -1551,24 +1575,12 @@ struct GameDetailContentView: View, Equatable {
     // MARK: Background
 
     private var backgroundLayer: some View {
-        ZStack {
-            // Same card base as the player-stats pages.
-            GameCardWash.base.ignoresSafeArea()
-            // Strong colour wash, Apple Sports-style. Two team colours for a
-            // fixture; the series' own colour for a field event, which has no
-            // two sides to draw from.
-            LinearGradient(
-                colors: [(isFieldEvent ? fieldTint : awayWash).opacity(GameCardWash.awayOpacity), .clear],
-                startPoint: .topLeading,
-                endPoint: GameCardWash.awayEnd
-            )
-            LinearGradient(
-                colors: [(isFieldEvent ? fieldTint : homeWash).opacity(GameCardWash.homeOpacity), .clear],
-                startPoint: .topTrailing,
-                endPoint: GameCardWash.homeEnd
-            )
-        }
-        .ignoresSafeArea()
+        // Strong colour wash, Apple Sports-style. Two team colours for a
+        // fixture; the series' own colour for a field event, which has no
+        // two sides to draw from.
+        GameCardWashView(away: isFieldEvent ? fieldTint : awayWash,
+                         home: isFieldEvent ? fieldTint : homeWash)
+            .ignoresSafeArea()
     }
 
     /// Flipped once both crests have been sampled — see `awayWash`.
