@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import CryptoKit
 
 /// Holds transient EPG-update progress state in its own ObservableObject so that
 /// high-frequency progress publishes (10 fps timer) only cause the tiny loading
@@ -269,6 +270,18 @@ class ChannelViewModel: ObservableObject {
     @Published var loadingStatus: String = "Loading..."
     @Published var categoryColors: [Int: String] = [:]
     private var lastFetchedEPGUrls: [URL] = []
+    /// Which guide addresses the saved guide came from, kept between launches.
+    /// Only a fingerprint, so the logins inside the addresses aren't stored
+    /// twice. The list above starts empty at every launch, which made every
+    /// launch look like a change of guide and download it again.
+    private var savedEPGSourcesKey: String? {
+        get { UserDefaults.standard.string(forKey: settingsPrefix + "epgSourcesKey") }
+        set { UserDefaults.standard.set(newValue, forKey: settingsPrefix + "epgSourcesKey") }
+    }
+    private static func epgSourcesKey(_ urls: [URL]) -> String {
+        let joined = urls.map(\.absoluteString).sorted().joined(separator: "\n")
+        return SHA256.hash(data: Data(joined.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
     
     
     @Published var preferredLanguage: LanguagePreference = .english {
@@ -526,6 +539,16 @@ class ChannelViewModel: ObservableObject {
         
         var shouldUpdateEPG = performEpgCheck
         let now = Date()
+        // At a cold start the saved guide isn't read in yet, and an empty
+        // guide always counts as old. Read it first so the check below sees
+        // what is really saved.
+        if performEpgCheck && !force && epgData.isEmpty,
+           let cached = await Task.detached(priority: .userInitiated, operation: {
+               await EPGService().loadFromDisk()
+           }).value, !cached.epg.isEmpty, epgData.isEmpty {
+            epgData = cached.epg
+            epgNameMap = cached.map
+        }
         if performEpgCheck && !force {
             if !isEPGStale(at: now) {
                 print("✅ [ChannelViewModel] EPG is fresh. Suppressing EPG update.")
@@ -2876,12 +2899,11 @@ class ChannelViewModel: ObservableObject {
             print("⏳ [EPG] A fetch is already in flight — skipping this one.")
             return
         }
-        let isStale = isEPGStale
-
-        let urlsChanged = Set(urls) != Set(lastFetchedEPGUrls)
-        if urlsChanged { lastFetchedEPGUrls = urls }
+        lastFetchedEPGUrls = urls
+        let sourcesKey = Self.epgSourcesKey(urls)
+        let urlsChanged = savedEPGSourcesKey != sourcesKey
         let shouldForce = force || urlsChanged
-        
+
         if self.epgData.isEmpty {
              if let cached = EPGService().loadFromDisk(), !cached.epg.isEmpty {
                 await MainActor.run {
@@ -2890,6 +2912,8 @@ class ChannelViewModel: ObservableObject {
                 }
             }
         }
+        // After the saved guide is read in: an empty guide always counts as old.
+        let isStale = isEPGStale
         
         
         if !shouldForce && !isStale && !self.epgData.isEmpty {
@@ -2951,6 +2975,7 @@ class ChannelViewModel: ObservableObject {
             } else {
                 self.lastEPGUpdateTime = Date()
                 self.epgRetryAfter = nil
+                self.savedEPGSourcesKey = sourcesKey
             }
             if !epg.isEmpty {
                 self.epgData = epg
