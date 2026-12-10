@@ -11,7 +11,7 @@
   <a href="https://discord.gg/msq2tcd5Rg"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
-A clean IPTV app for iPhone with a sports score center built in. It used to be called Nebulo, same app with a new name.
+Live sports scores and a TV player in one iPhone app. It used to be called Nebulo, same app with a new name.
 
 Check the scores, tap a game, and it finds the channel that's showing it on your own TV service.
 
