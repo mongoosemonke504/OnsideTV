@@ -890,7 +890,23 @@ final class GameDetailViewModel: ObservableObject {
     private func resolveSoccerHeadshots() {
         guard !headshotResolveStarted,
               request.leagueCode != nil || request.sport.isSoccer,
-              let rosters = summary?.rosters else { return }
+              summary != nil else { return }
+        let rosters = summary?.rosters ?? []
+        // The leaders card's players, looked up first: before kick-off there
+        // are no lineups yet and the season leaders are the only faces on the
+        // card, so they used to go without photos.
+        var leaders: [(id: String, name: String)] = []
+        var leaderIDs = Set<String>()
+        for team in summary?.leaders ?? [] {
+            for category in (team.leaders ?? []).prefix(3) {
+                guard let athlete = category.leaders?.first?.athlete,
+                      let id = athlete.id, !id.isEmpty, !lookupCompleted.contains(id),
+                      (athlete.headshot?.href ?? "").isEmpty,
+                      let name = athlete.displayName ?? athlete.shortName, !name.isEmpty,
+                      leaderIDs.insert(id).inserted else { continue }
+                leaders.append((id, name))
+            }
+        }
         // Only players the UI can actually show: starters first (the pitch
         // is what's on screen), then substitutes who came on. Unused bench
         // players appear nowhere, so they'd just burn lookup budget.
@@ -910,7 +926,7 @@ final class GameDetailViewModel: ObservableObject {
                 else { subs.append((id, name)) }
             }
         }
-        let targets = starters + subs
+        let targets = leaders + (starters + subs).filter { !leaderIDs.contains($0.id) }
         guard !targets.isEmpty else { return }
         headshotResolveStarted = true
         Task { [weak self] in

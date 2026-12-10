@@ -1324,6 +1324,8 @@ struct GameDetailContentView: View, Equatable {
                     VStack(spacing: 14) {
                         tabContent(for: candidate)
                     }
+                    // Its own full height, whatever the row is held to.
+                    .fixedSize(horizontal: false, vertical: true)
                     .background(
                         GeometryReader { g in
                             Color.clear
@@ -1342,6 +1344,14 @@ struct GameDetailContentView: View, Equatable {
                     .containerRelativeFrame(.horizontal)
                 }
             }
+            // The row of pages is as tall as its TALLEST page. Left at that
+            // height inside a pager framed to the visible page, the scroll
+            // view centred the row on it, so whenever another tab was taller
+            // than the one on screen (an upcoming game's full stats list
+            // against its overview) the visible page sat shifted and slid
+            // about while swiping. Held to the visible page's height and
+            // pinned to the top, every page stays put.
+            .modifier(TabHeightFrame(heights: tabHeights, tab: tab.rawValue))
             .scrollTargetLayout()
         }
         .scrollTargetBehavior(.viewAligned)
