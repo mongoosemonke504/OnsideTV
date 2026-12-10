@@ -383,6 +383,8 @@ struct ESPNCompetitor: Codable, Identifiable, Hashable, Sendable {
     }
 
     var id: String { _id ?? team?.id ?? athlete?.displayName ?? UUID().uuidString }
+    /// The id exactly as ESPN sent it (an athlete's id for MMA and tennis).
+    nonisolated var rawID: String? { _id }
 
     /// `score` is a bare string on the scoreboard ("6") but an object on the
     /// team-schedule feed (`{"value": 6.0, "displayValue": "6"}`), and an

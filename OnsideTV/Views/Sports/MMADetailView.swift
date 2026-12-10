@@ -45,6 +45,8 @@ private nonisolated struct MMADetailTypeRaw: Codable { let text: String? }
 
 struct MMAFight: Identifiable {
     struct Fighter {
+        /// ESPN athlete id, for the tale of the tape.
+        let athleteID: String?
         let name: String
         let flag: String?
         let record: String?
@@ -71,6 +73,9 @@ final class MMADetailViewModel: ObservableObject {
     @Published private(set) var venueLine: String?
     @Published private(set) var statusState: String
     @Published private(set) var isLoading = true
+    /// Tale of the tape per fight id, loaded when a fight is opened.
+    @Published private(set) var tales: [String: [GDCompareRow]] = [:]
+    @Published private(set) var loadingTales: Set<String> = []
 
     private let eventID: String
 
@@ -117,6 +122,108 @@ final class MMADetailViewModel: ObservableObject {
         isLoading = false
     }
 
+    // MARK: Tale of the tape
+
+    func loadTale(for fight: MMAFight) async {
+        guard tales[fight.id] == nil, !loadingTales.contains(fight.id),
+              let awayID = fight.away.athleteID, let homeID = fight.home.athleteID else { return }
+        loadingTales.insert(fight.id)
+        async let a = Self.profile(awayID)
+        async let h = Self.profile(homeID)
+        let (away, home) = await (a, h)
+        loadingTales.remove(fight.id)
+        tales[fight.id] = Self.compare(away, home)
+    }
+
+    /// One line of a fighter's profile.
+    private struct Line: Sendable {
+        let label: String
+        let value: String
+        /// What decides which side has the edge; nil when nothing does.
+        var score: Double? = nil
+    }
+
+    private nonisolated static func json(_ url: String) async -> [String: Any]? {
+        guard let url = URL(string: url),
+              let (data, response) = try? await ScoreViewModel.noCacheSession.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// `5' 10"` → 70, `74"` → 74.
+    private nonisolated static func inches(_ s: String) -> Double? {
+        let parts = s.split(whereSeparator: { !$0.isNumber && $0 != "." }).compactMap { Double($0) }
+        if parts.count >= 2, s.contains("'") { return parts[0] * 12 + parts[1] }
+        return parts.first
+    }
+
+    private nonisolated static func profile(_ id: String) async -> [Line] {
+        async let bioJSON = json("https://site.web.api.espn.com/apis/common/v3/sports/mma/athletes/\(id)")
+        async let statsJSON = json("https://sports.core.api.espn.com/v2/sports/mma/athletes/\(id)/statistics")
+        let (bio, stats) = await (bioJSON, statsJSON)
+        var lines: [Line] = []
+        let athlete = bio?["athlete"] as? [String: Any]
+
+        let summary = ((athlete?["statsSummary"] as? [String: Any])?["statistics"] as? [[String: Any]]) ?? []
+        func summaryValue(_ name: String) -> String? {
+            summary.first { ($0["name"] as? String) == name }?["displayValue"] as? String
+        }
+        if let record = summaryValue("wins-losses-draws") {
+            let n = record.split(separator: "-").compactMap { Double($0) }
+            let games = n.reduce(0, +)
+            lines.append(Line(label: "Record", value: record, score: games > 0 ? n[0] / games : nil))
+        }
+        if let ko = summaryValue("tkos-tkoLosses")?.split(separator: "-").first {
+            lines.append(Line(label: "KO/TKO Wins", value: String(ko), score: Double(ko)))
+        }
+        if let sub = summaryValue("submissions-submissionLosses")?.split(separator: "-").first {
+            lines.append(Line(label: "Submission Wins", value: String(sub), score: Double(sub)))
+        }
+        if let age = athlete?["age"] as? Int { lines.append(Line(label: "Age", value: "\(age)")) }
+        if let height = athlete?["displayHeight"] as? String {
+            lines.append(Line(label: "Height", value: height, score: inches(height)))
+        }
+        if let reach = athlete?["displayReach"] as? String {
+            lines.append(Line(label: "Reach", value: reach, score: inches(reach)))
+        }
+        if let weight = athlete?["displayWeight"] as? String { lines.append(Line(label: "Weight", value: weight)) }
+        if let stance = (athlete?["stance"] as? [String: Any])?["text"] as? String {
+            lines.append(Line(label: "Stance", value: stance))
+        }
+        if let style = athlete?["displayFightingStyle"] as? String, !style.isEmpty {
+            lines.append(Line(label: "Style", value: style))
+        }
+        if let team = (athlete?["association"] as? [String: Any])?["name"] as? String, !team.isEmpty {
+            lines.append(Line(label: "Team", value: team))
+        }
+
+        let categories = ((stats?["splits"] as? [String: Any])?["categories"] as? [[String: Any]]) ?? []
+        let all = categories.flatMap { ($0["stats"] as? [[String: Any]]) ?? [] }
+        func stat(_ name: String, _ label: String, percent: Bool = false) {
+            guard let raw = all.first(where: { ($0["name"] as? String) == name }),
+                  let value = (raw["value"] as? Double) ?? Double(raw["displayValue"] as? String ?? "") else { return }
+            let text = percent ? "\(Int(value.rounded()))%" : String(format: "%.2f", value)
+            lines.append(Line(label: label, value: text, score: value))
+        }
+        stat("strikeLPM", "Strikes Landed per Min")
+        stat("strikeAccuracy", "Striking Accuracy", percent: true)
+        stat("takedownAvg", "Takedowns per 15 Min")
+        stat("takedownAccuracy", "Takedown Accuracy", percent: true)
+        stat("submissionAvg", "Submission Attempts per 15 Min")
+        return lines
+    }
+
+    private nonisolated static func compare(_ away: [Line], _ home: [Line]) -> [GDCompareRow] {
+        var homeBy: [String: Line] = [:]
+        for line in home { homeBy[line.label] = line }
+        return away.compactMap { a in
+            guard let h = homeBy[a.label] else { return nil }
+            var better = GDCompareRow.Better.none
+            if let x = a.score, let y = h.score, x != y { better = x > y ? .away : .home }
+            return GDCompareRow(label: a.label, awayText: a.value, homeText: h.value, better: better)
+        }
+    }
+
     private nonisolated static func fight(from raw: MMAFightRaw) -> MMAFight? {
         guard let id = raw.id, let competitors = raw.competitors, competitors.count >= 2 else { return nil }
         let away = competitors.first { $0.order == 2 } ?? competitors[0]
@@ -145,6 +252,7 @@ final class MMADetailViewModel: ObservableObject {
 
     private nonisolated static func fighter(_ competitor: ESPNCompetitor) -> MMAFight.Fighter {
         MMAFight.Fighter(
+            athleteID: competitor.rawID,
             name: competitor.athlete?.shortName ?? competitor.athlete?.displayName ?? "TBD",
             flag: competitor.athlete?.flag?.href,
             record: competitor.records?.first?.summary,
@@ -187,6 +295,9 @@ struct MMADetailContentView: View {
     @Environment(\.gameDetailAtTop) private var reportAtTop
     @Environment(\.gameDetailDragActive) private var dragActive
     @State private var collapseProgress = ScrollProgress()
+    /// Fights whose tale of the tape is open. The main event starts open.
+    @State private var openFights: Set<String> = []
+    @State private var openedMainEvent = false
     @State private var bounceCancel = ScrollProgress()
 
     init(request: GameDetailRequest, viewModel: ChannelViewModel, accentColor: Color) {
@@ -219,6 +330,12 @@ struct MMADetailContentView: View {
                         .padding(.top, 40)
                     } else {
                         fightCardSection
+                            .onAppear {
+                                guard !openedMainEvent, let main = detail.fights.first else { return }
+                                openedMainEvent = true
+                                openFights.insert(main.id)
+                                Task { await detail.loadTale(for: main) }
+                            }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -418,10 +535,88 @@ struct MMADetailContentView: View {
                     .foregroundStyle(.tertiary)
                 mmaFighterColumn(fight.home, align: .trailing)
             }
+            if fight.away.athleteID != nil && fight.home.athleteID != nil {
+                taleOfTheTape(fight)
+            }
         }
         .padding(10)
         .background(Color.white.opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    // MARK: Tale of the tape
+
+    /// UFC corners: the first-billed fighter is red, the other blue.
+    private static let blueCorner = Color(red: 0.20, green: 0.45, blue: 0.95)
+    private static let redCorner = Color(red: 0.88, green: 0.18, blue: 0.20)
+
+    @ViewBuilder
+    private func taleOfTheTape(_ fight: MMAFight) -> some View {
+        let open = openFights.contains(fight.id)
+        Button {
+            ChannelViewModel.shared.triggerSelectionHaptic()
+            withAnimation(.easeInOut(duration: 0.25)) {
+                if open { openFights.remove(fight.id) } else { openFights.insert(fight.id) }
+            }
+            if !open { Task { await detail.loadTale(for: fight) } }
+        } label: {
+            HStack(spacing: 4) {
+                Text("Tale of the Tape")
+                Image(systemName: open ? "chevron.up" : "chevron.down")
+            }
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.white.opacity(0.6))
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if open {
+            if let rows = detail.tales[fight.id], !rows.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 {
+                            Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1)
+                        }
+                        HStack(spacing: 6) {
+                            taleValue(row.awayText, color: Self.blueCorner, best: row.better == .away)
+                                .frame(width: 96, alignment: .leading)
+                            Text(row.label)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.65))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity)
+                            taleValue(row.homeText, color: Self.redCorner, best: row.better == .home)
+                                .frame(width: 96, alignment: .trailing)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                }
+                .transition(.opacity)
+            } else if detail.loadingTales.contains(fight.id) || detail.tales[fight.id] == nil {
+                CustomSpinner(color: .white, lineWidth: 3, size: 22)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            } else {
+                Text("No details for these fighters")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func taleValue(_ text: String, color: Color, best: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: best ? .heavy : .semibold, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .foregroundStyle(best ? Color.white : Color.white.opacity(0.6))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(best ? color.opacity(0.65) : Color.clear))
     }
 
     private func mmaFighterColumn(_ fighter: MMAFight.Fighter, align: HorizontalAlignment) -> some View {
