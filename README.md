@@ -1,10 +1,21 @@
-# Onside TV
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="Onside TV app icon">
+</p>
+
+<h1 align="center">Onside TV</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-26%2B-black?logo=apple" alt="iOS 26+">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/mongoosemonke504/OnsideTV" alt="MIT License"></a>
+  <a href="https://github.com/mongoosemonke504/OnsideTV/releases/latest"><img src="https://img.shields.io/github/v/release/mongoosemonke504/OnsideTV?label=release" alt="Latest release"></a>
+  <a href="https://discord.gg/msq2tcd5Rg"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+</p>
 
 A clean IPTV app for iPhone with a sports score center built in. It used to be called Nebulo, same app with a new name.
 
-Check the scores, tap a game, and it finds the channel that's showing it on your own IPTV service.
+Check the scores, tap a game, and it finds the channel that's showing it on your own TV service.
 
-Heads up: Onside TV doesn't come with any channels. You need your own subscription from an IPTV provider.
+Heads up: Onside TV doesn't come with any channels. You sign in with the M3U or Xtream login from your own TV provider.
 
 ## Screenshots
 
@@ -19,11 +30,20 @@ Heads up: Onside TV doesn't come with any channels. You need your own subscripti
 
 ## Installation
 
-1. Download the latest IPA from the [Releases page](https://github.com/mongoosemonke504/OnsideTV/releases)
-2. Sideload it onto your iPhone
-3. Log in with your provider info and enjoy!
+Onside TV isn't on the App Store, so you install it yourself with [SideStore](https://sidestore.io). It's free and works with a normal Apple ID.
 
-Releases from before the name change are still called Nebulo.
+1. Set up SideStore on your iPhone by following their [install guide](https://docs.sidestore.io/docs/installation/prerequisites). You need a computer for this part, but only once.
+2. On your iPhone, open the [latest release](https://github.com/mongoosemonke504/OnsideTV/releases/latest) and download the `.ipa` file.
+3. Open SideStore, go to **My Apps**, tap **+** and pick the file you just downloaded.
+4. Open Onside TV and sign in with your provider's M3U or Xtream login.
+
+With a free Apple ID, apps installed this way have to be refreshed every 7 days. Open SideStore and tap **Refresh All**, or let it do it in the background.
+
+[AltStore](https://altstore.io) works too if you already use it. Steps 2 to 4 are the same.
+
+To update, download the new `.ipa` and install it the same way. Your channels and settings stay.
+
+Releases from before the name change were called Nebulo. Same app.
 
 ## Features
 
@@ -58,7 +78,7 @@ Made for iOS 26 with Liquid Glass all through the app.
 
 ## Requirements
 - An iPhone on iOS 26 or newer
-- An IPTV subscription (Xtream Codes or M3U)
+- Your own TV provider's M3U or Xtream login
 
 ## Privacy
 No accounts, no ads, no analytics and no tracking. Your login stays on your phone and only gets sent to your provider.
@@ -72,6 +92,14 @@ Onside TV is free and open-source. If you enjoy using it, consider supporting it
 </a>
 
 Come hang out in the [Discord](https://discord.gg/msq2tcd5Rg) too.
+
+## Contributing
+
+Help is welcome, whether it's code, bug reports or ideas.
+
+- **Report a bug or ask for a feature:** [open an issue](https://github.com/mongoosemonke504/OnsideTV/issues/new). Say which iPhone and iOS version you're on, and what you were doing when it went wrong.
+- **Fix something:** issues marked [good first issue](https://github.com/mongoosemonke504/OnsideTV/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good place to start. Fork the repo, open `OnsideTV.xcodeproj` in Xcode 26, make your change and open a pull request. Keep each pull request to one fix or feature.
+- **Talk it through first:** for anything big, ask in the [Discord](https://discord.gg/msq2tcd5Rg) before you start so you don't do work that clashes with something already planned.
 
 ## License
 
