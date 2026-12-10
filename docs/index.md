@@ -11,6 +11,8 @@ Live sports scores and a TV player in one iPhone app. Check the scores, tap a ga
 
 Onside TV doesn't come with any channels. You sign in with the M3U or Xtream login from your own TV provider.
 
+<p align="center"><img src="demo.gif" width="300" alt="Onside TV demo"></p>
+
 | Home | Sports | Watching |
 | :---: | :---: | :---: |
 | <img src="screenshots/home.gif" width="220" alt="Home screen"> | <img src="screenshots/sports.gif" width="220" alt="Game card"> | <img src="screenshots/watching.gif" width="220" alt="TV guide"> |
