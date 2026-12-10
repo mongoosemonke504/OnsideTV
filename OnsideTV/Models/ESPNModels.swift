@@ -28,9 +28,15 @@ struct ESPNEvent: Codable, Identifiable, Hashable, Sendable {
 
     /// Racing only: the track this weekend is at.
     var circuit: ESPNCircuit? = nil
+    /// ESPN's code for the competition ("esp.1", "nba"), which team-schedule
+    /// games carry and scoreboard games don't. It's how a game from a team's
+    /// page that isn't on today's scoreboard still finds its sport.
+    var leagueSlug: String? = nil
+
+    private struct LeagueRef: Codable, Hashable, Sendable { let slug: String? }
 
     enum CodingKeys: String, CodingKey {
-        case id, shortName, status, competitions, date, groupings, season, leagueLabel, tennisRound, tennisPath, circuit
+        case id, shortName, status, competitions, date, groupings, season, leagueLabel, tennisRound, tennisPath, circuit, league
     }
 
     init(from decoder: Decoder) throws {
@@ -60,6 +66,7 @@ struct ESPNEvent: Codable, Identifiable, Hashable, Sendable {
         self.tennisRound = try container.decodeIfPresent(String.self, forKey: .tennisRound)
         self.tennisPath = try container.decodeIfPresent(String.self, forKey: .tennisPath)
         self.circuit = try? container.decodeIfPresent(ESPNCircuit.self, forKey: .circuit)
+        self.leagueSlug = (try? container.decodeIfPresent(LeagueRef.self, forKey: .league))??.slug
 
         self._dateParsed = ESPNEvent.parseDate(self.date)
     }
@@ -127,8 +134,20 @@ struct ESPNEvent: Codable, Identifiable, Hashable, Sendable {
         try container.encode(leagueLabel, forKey: .leagueLabel)
         try container.encodeIfPresent(tennisRound, forKey: .tennisRound)
         try container.encodeIfPresent(tennisPath, forKey: .tennisPath)
+        if let leagueSlug { try container.encode(LeagueRef(slug: leagueSlug), forKey: .league) }
     }
     
+    /// This game marked with the competition it was fetched from ("soccer/
+    /// esp.1" → "esp.1"), unless it already names its own. A game opened from
+    /// a team or league page that isn't on today's scoreboard needs it to
+    /// load its details.
+    nonisolated func withLeague(path: String) -> ESPNEvent {
+        guard leagueSlug == nil, let slug = path.split(separator: "/").last else { return self }
+        var copy = self
+        copy.leagueSlug = String(slug)
+        return copy
+    }
+
     nonisolated var allCompetitions: [ESPNCompetition] {
         if !competitions.isEmpty { return competitions }
         return groupings?.flatMap { $0.competitions } ?? []

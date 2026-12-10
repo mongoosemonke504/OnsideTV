@@ -124,7 +124,7 @@ nonisolated enum TeamDetailService {
             var seen = Set(events.map(\.id))
             for event in previous.events where seen.insert(event.id).inserted { events.append(event) }
         }
-        return events.sorted { $0.gameDate < $1.gameDate }
+        return events.map { $0.withLeague(path: path) }.sorted { $0.gameDate < $1.gameDate }
     }
 
     private static func schedulePage(

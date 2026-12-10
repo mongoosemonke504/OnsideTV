@@ -163,11 +163,10 @@ class ScoreViewModel: ObservableObject {
     func makeDetailRequest(for game: ESPNEvent, sport: SportType) -> GameDetailRequest {
         var resolved = sport
         if sport == .pinned { resolved = sportType(for: game) }
-        let code = game.leagueLabel.flatMap { label in
-            SportType.soccerCompetitionGroups
-                .flatMap { $0.competitions }
-                .first { $0.name == label }?.code
-        }
+        let competitions = SportType.soccerCompetitionGroups.flatMap { $0.competitions }
+        // A team-schedule game has no label, only ESPN's competition code.
+        let code = game.leagueLabel.flatMap { label in competitions.first { $0.name == label }?.code }
+            ?? game.leagueSlug.flatMap { slug in competitions.first { $0.code == slug }?.code }
         return GameDetailRequest(game: game, sport: resolved, leagueCode: code)
     }
 
@@ -1125,7 +1124,22 @@ class ScoreViewModel: ObservableObject {
                 return sport
             }
         }
+        // Not on a scoreboard right now (a game days away, from a team's
+        // page): go by the competition the game itself names.
+        if let sport = Self.sportType(leagueLabel: game.leagueLabel, leagueSlug: game.leagueSlug) {
+            return sport
+        }
         return .nfl // safe fallback — runSmartSearch only uses this for sport-specific lookups
+    }
+
+    nonisolated static func sportType(leagueLabel: String?, leagueSlug: String?) -> SportType? {
+        for group in SportType.soccerCompetitionGroups {
+            if group.competitions.contains(where: { $0.name == leagueLabel || $0.code == leagueSlug }) {
+                return group.sport
+            }
+        }
+        guard let slug = leagueSlug, !slug.isEmpty else { return nil }
+        return SportType.allCases.first { $0.apiPath?.hasSuffix("/" + slug) == true }
     }
 
     /// Look up a currently-live ESPN game that matches a given channel.

@@ -86,7 +86,7 @@ nonisolated enum LeagueDetailService {
         if found.isEmpty {
             found = await events(dates: fmt.string(from: Date()))
         }
-        return found.sorted { $0.gameDate < $1.gameDate }
+        return found.map { $0.withLeague(path: path) }.sorted { $0.gameDate < $1.gameDate }
     }
 
     // MARK: - Standings
