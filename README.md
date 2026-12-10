@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2"><img src="docs/demo.gif" width="300" alt="Onside TV demo: tap a game and it finds the channel"></a>
   <br>
-  <sub><a href="https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2">Watch the full video with sound</a></sub>
+  <sub><a href="https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2">Watch the full video</a></sub>
 </p>
 
 Live sports scores and a TV player in one iPhone app. It used to be called Nebulo, same app with a new name.
