@@ -2197,7 +2197,7 @@ struct GameDetailContentView: View, Equatable {
     private var soccerLineupCard: some View {
         sectionCard("Lineups") {
             VStack(spacing: 12) {
-                sidePicker(selection: $lineupSide)
+                sidePicker(selection: $lineupSide, animated: false)
                 if let lineup = detail.lineup(homeAway: lineupSide) {
                     let side = lineupSide == "home" ? detail.homeSide : detail.awaySide
                     if let formation = lineup.formation {
@@ -2242,6 +2242,8 @@ struct GameDetailContentView: View, Equatable {
                         .padding(.vertical, 12)
                 }
             }
+            // Switching teams snaps, whatever animation is going on around it.
+            .transaction { $0.animation = nil }
         }
     }
 
@@ -2250,11 +2252,12 @@ struct GameDetailContentView: View, Equatable {
     /// the neighboring game.
     private func handleLineupSwipe(_ h: CGFloat) {
         if h < 0 && lineupSide == "away" {
+            // Snaps: the formation changing shape is not something to watch.
             ChannelViewModel.shared.triggerSelectionHaptic()
-            withAnimation(.easeOut(duration: 0.15)) { lineupSide = "home" }
+            lineupSide = "home"
         } else if h > 0 && lineupSide == "home" {
             ChannelViewModel.shared.triggerSelectionHaptic()
-            withAnimation(.easeOut(duration: 0.15)) { lineupSide = "away" }
+            lineupSide = "away"
         } else {
             let delta = h < 0 ? 1 : -1
             if let index = availableTabs.firstIndex(of: tab), availableTabs.indices.contains(index + delta) {
@@ -2410,10 +2413,12 @@ struct GameDetailContentView: View, Equatable {
         }
     }
 
-    private func sidePicker(selection: Binding<String>) -> some View {
+    /// `animated: false` for the lineups, whose formation snaps to the
+    /// other team's rather than sliding players about.
+    private func sidePicker(selection: Binding<String>, animated: Bool = true) -> some View {
         HStack(spacing: 8) {
-            sideChip(side: detail.awaySide, value: "away", selection: selection)
-            sideChip(side: detail.homeSide, value: "home", selection: selection)
+            sideChip(side: detail.awaySide, value: "away", selection: selection, animated: animated)
+            sideChip(side: detail.homeSide, value: "home", selection: selection, animated: animated)
         }
     }
 
@@ -2435,10 +2440,14 @@ struct GameDetailContentView: View, Equatable {
             }
     }
 
-    private func sideChip(side: GDTeamSide, value: String, selection: Binding<String>) -> some View {
+    private func sideChip(side: GDTeamSide, value: String, selection: Binding<String>, animated: Bool = true) -> some View {
         Button {
             ChannelViewModel.shared.triggerSelectionHaptic()
-            withAnimation(.easeOut(duration: 0.15)) { selection.wrappedValue = value }
+            if animated {
+                withAnimation(.easeOut(duration: 0.15)) { selection.wrappedValue = value }
+            } else {
+                selection.wrappedValue = value
+            }
         } label: {
             HStack(spacing: 6) {
                 CachedAsyncImage(urlString: side.logo ?? "", size: CGSize(width: 18, height: 18))
