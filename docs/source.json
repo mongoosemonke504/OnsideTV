@@ -1,0 +1,57 @@
+{
+  "name": "Onside TV",
+  "identifier": "tv.onside.source",
+  "subtitle": "Live sports scores and a TV player in one iPhone app.",
+  "description": "The official source for Onside TV. Add it to SideStore or AltStore and new versions show up there on their own.",
+  "iconURL": "https://mongoosemonke504.github.io/OnsideTV/icon.png",
+  "website": "https://github.com/mongoosemonke504/OnsideTV",
+  "tintColor": "#1F5C33",
+  "apps": [
+    {
+      "name": "Onside TV",
+      "bundleIdentifier": "tv.onside.app",
+      "developerName": "mongoosemonke504",
+      "subtitle": "Live sports scores and a TV player in one iPhone app.",
+      "localizedDescription": "Check the scores, tap a game, and Onside TV finds the channel that's showing it on your own TV service.\n\nOnside TV doesn't come with any channels. You sign in with the M3U or Xtream login from your own TV provider.\n\nFree and open-source. No accounts, no ads, no analytics and no tracking.",
+      "iconURL": "https://mongoosemonke504.github.io/OnsideTV/icon.png",
+      "tintColor": "#1F5C33",
+      "category": "entertainment",
+      "screenshots": [
+        "https://mongoosemonke504.github.io/OnsideTV/screenshots/multiview.jpg"
+      ],
+      "versions": [
+        {
+          "version": "3.1.1",
+          "date": "2026-11-27T05:04:05Z",
+          "size": 53550760,
+          "minOSVersion": "26.0",
+          "downloadURL": "https://github.com/mongoosemonke504/OnsideTV/releases/download/V3.1.1/OnsideTV_V3.1.1.ipa",
+          "localizedDescription": "Update pop-up, an X to clear a Live Activity, finished games end their Live Activity on their own, team logos in Live Activities, and steadier streaming and Picture in Picture."
+        },
+        {
+          "version": "3.1.0",
+          "date": "2026-11-25T04:41:14Z",
+          "size": 53455882,
+          "minOSVersion": "26.0",
+          "downloadURL": "https://github.com/mongoosemonke504/OnsideTV/releases/download/V3.1.0/OnsideTV_V3.1.0.ipa",
+          "localizedDescription": "Player pages, 12 new app icons, Picture in Picture for recordings, tap the score in the player to open the game card, and a connection notice in Multi-View."
+        },
+        {
+          "version": "3.0.0",
+          "date": "2026-09-28T14:29:27Z",
+          "size": 51168260,
+          "minOSVersion": "26.0",
+          "downloadURL": "https://github.com/mongoosemonke504/OnsideTV/releases/download/V3.0.0/OnsideTV_V3.0.0.ipa",
+          "localizedDescription": "Nebulo is now Onside TV. New Liquid Glass look, a much bigger sports section, favorite teams, Live Activities and smarter game search."
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

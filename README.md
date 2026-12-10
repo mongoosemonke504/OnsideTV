@@ -11,10 +11,11 @@
   <a href="https://discord.gg/msq2tcd5Rg"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
-
-
-https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2
-
+<p align="center">
+  <a href="https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2"><img src="docs/demo.gif" width="300" alt="Onside TV demo: tap a game and it finds the channel"></a>
+  <br>
+  <sub><a href="https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2">Watch the full video with sound</a></sub>
+</p>
 
 Live sports scores and a TV player in one iPhone app. It used to be called Nebulo, same app with a new name.
 
@@ -46,7 +47,13 @@ With a free Apple ID, apps installed this way have to be refreshed every 7 days.
 
 [AltStore](https://altstore.io) works too if you already use it. Steps 2 to 4 are the same.
 
-To update, download the new `.ipa` and install it the same way. Your channels and settings stay.
+**Get updates inside SideStore:** in SideStore, open **Sources**, tap **+** and add this URL:
+
+```
+https://mongoosemonke504.github.io/OnsideTV/source.json
+```
+
+Onside TV then shows up in SideStore's Browse tab, and new versions appear under **My Apps** when they come out. You can also update by hand: download the new `.ipa` and install it the same way. Your channels and settings stay.
 
 Releases from before the name change were called Nebulo. Same app.
 
