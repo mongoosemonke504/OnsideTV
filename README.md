@@ -12,9 +12,9 @@
 </p>
 
 
-
+<p align="center">
 https://github.com/user-attachments/assets/98faa81e-5d7b-449d-8f68-e64800c212b2
-
+</p>
 
 Live sports scores and a TV player in one iPhone app. It used to be called Nebulo, same app with a new name.
 
