@@ -388,3 +388,15 @@ struct NavigationPopGestureUnlock: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: Host, context: Context) {}
 }
+
+extension UIScreen {
+    /// The size of the screen the app is showing on. `UIScreen.main` is
+    /// deprecated in iOS 26; this reads it from the app's window scene
+    /// instead, for the few places that need a size before any view has
+    /// been measured.
+    @MainActor static var appBounds: CGRect {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        return scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
+    }
+}

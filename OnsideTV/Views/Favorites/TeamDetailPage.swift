@@ -60,7 +60,7 @@ struct TeamDetailPage: View {
     /// frame; the measurement then only corrects it by a point or two.
     /// Started at zero, the content sat under the hero for a frame and then
     /// jumped down by the header's whole height — mid-push.
-    @State private var headerHeight: CGFloat = UIScreen.main.bounds.height * 0.47 + 50
+    @State private var headerHeight: CGFloat = UIScreen.appBounds.height * 0.47 + 50
     /// The top content inset the pages' scroll views apply on their own —
     /// see the reserve in `tabPage`.
     /// Seeded with the status-bar inset, which is what the pager's controller
@@ -93,7 +93,7 @@ struct TeamDetailPage: View {
             .first?.safeAreaInsets.top ?? 0
     }
 
-    private var heroHeight: CGFloat { UIScreen.main.bounds.height * 0.47 }
+    private var heroHeight: CGFloat { UIScreen.appBounds.height * 0.47 }
 
     /// Where the pinned chip row has to come to rest: clear of the status bar
     /// and the back chevron. The scroll view deliberately ignores the top safe

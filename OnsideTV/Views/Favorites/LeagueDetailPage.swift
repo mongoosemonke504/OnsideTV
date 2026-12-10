@@ -241,7 +241,7 @@ struct LeagueDetailPage: View {
     /// frame; the measurement then only corrects it by a point or two.
     /// Started at zero, the content sat under the hero for a frame and then
     /// jumped down by the header's whole height — mid-push.
-    @State private var headerHeight: CGFloat = UIScreen.main.bounds.height * 0.42 + 59
+    @State private var headerHeight: CGFloat = UIScreen.appBounds.height * 0.42 + 59
     /// The top inset the pages' scroll views apply on their own.
     /// Seeded with the status-bar inset, which is what the pager's controller
     /// applies to every page — see `tabPage`.
@@ -265,7 +265,7 @@ struct LeagueDetailPage: View {
             .first?.safeAreaInsets.top ?? 0
     }
 
-    private var heroHeight: CGFloat { UIScreen.main.bounds.height * 0.42 }
+    private var heroHeight: CGFloat { UIScreen.appBounds.height * 0.42 }
 
     private var logo: String? { LeagueLogoURL.url(sport: sport, leagueLabel: leagueLabel) }
 
