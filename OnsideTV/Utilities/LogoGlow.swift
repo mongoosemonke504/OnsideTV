@@ -169,6 +169,19 @@ enum LogoGlow {
         return Color(adjustedField(brand, forMean: mean))
     }
 
+    /// `field`, pushed only part of the way, for the game card's washes:
+    /// they fade out behind the crest rather than sitting solid under it,
+    /// so the crest reads with far less correction and the club's colour
+    /// stays rich instead of going pastel or muddy. `strength` 1 is `field`.
+    static func field(hex: String?, forLogo icon: String?, strength: Double) -> Color? {
+        guard let mean = mean(for: icon), let brand = rgb(hex: hex),
+              blends(mean, on: brand) else { return nil }
+        let effective = mean.lum + 0.18 * mean.sat
+        let toward: (r: Double, g: Double, b: Double) = effective < 0.32 ? (1, 1, 1) : (0, 0, 0)
+        let amount = (effective < 0.32 ? 0.70 : 0.72) * strength
+        return Color(mix(brand, toward: toward, by: amount))
+    }
+
     /// `field(hex:forLogo:)` for a mark already sampled in hand — the
     /// lock-screen art, which renders in one synchronous pass.
     nonisolated static func adjustedField(_ brand: (r: Double, g: Double, b: Double), forMean mean: LogoMean) -> UIColor {

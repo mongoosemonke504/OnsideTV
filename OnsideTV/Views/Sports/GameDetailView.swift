@@ -171,6 +171,33 @@ final class PlayerSheetHost: ObservableObject {
 ///
 /// The colours come straight off the scoreboard event, so there is nothing to
 /// fetch and nothing to wait for.
+/// The game card's background washes, shared by the card and its stand-in
+/// so the two always match. Strong on purpose: the team colours used to sit
+/// at about half strength over grey and read washed out.
+enum GameCardWash {
+    static let awayOpacity = 0.92
+    static let homeOpacity = 0.86
+    /// How far down and across each wash reaches before it fades out.
+    static let awayEnd = UnitPoint(x: 0.75, y: 0.85)
+    static let homeEnd = UnitPoint(x: 0.25, y: 0.85)
+    static let base = Color(white: 0.07)
+
+    /// A team colour with its saturation lifted and kept out of the murk,
+    /// so dull brand tones (a dusty blue, a brownish red) come out vivid.
+    /// Greys, whites and blacks have no hue to lift and are left alone.
+    static func vivid(_ color: Color) -> Color {
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(color).getHue(&h, saturation: &sat, brightness: &b, alpha: &a), sat > 0.12 else { return color }
+        return Color(hue: h, saturation: min(1, sat * 1.25 + 0.05), brightness: min(0.95, max(b, 0.5)), opacity: a)
+    }
+
+    /// The wash for one side: the club's colour, corrected only partly when
+    /// its crest would vanish into it, then made vivid.
+    static func color(hex: String?, logo: String?, fallback: Color) -> Color {
+        vivid(LogoGlow.field(hex: hex, forLogo: logo, strength: 0.45) ?? fallback)
+    }
+}
+
 private struct GameCardBackdrop: View {
     let request: GameDetailRequest
 
@@ -178,23 +205,23 @@ private struct GameCardBackdrop: View {
     /// card it becomes are the same colour. No sampling of its own: by the
     /// time a neighbour is peeking its crests have been sampled by the hub.
     private func teamColor(_ competitor: ESPNCompetitor?) -> Color {
-        if let adjusted = LogoGlow.field(hex: competitor?.team?.color, forLogo: competitor?.team?.logo) { return adjusted }
-        guard let hex = competitor?.team?.color, !hex.isEmpty else { return Color(white: 0.22) }
-        return Color(hex: hex.hasPrefix("#") ? hex : "#\(hex)") ?? Color(white: 0.22)
+        let hex = competitor?.team?.color
+        let brand = hex.flatMap { $0.isEmpty ? nil : Color(hex: $0.hasPrefix("#") ? $0 : "#\($0)") } ?? Color(white: 0.22)
+        return GameCardWash.color(hex: hex, logo: competitor?.team?.logo, fallback: brand)
     }
 
     var body: some View {
         ZStack {
-            Color(white: 0.10)
+            GameCardWash.base
             LinearGradient(
-                colors: [teamColor(request.game.awayCompetitor).opacity(0.65), .clear],
+                colors: [teamColor(request.game.awayCompetitor).opacity(GameCardWash.awayOpacity), .clear],
                 startPoint: .topLeading,
-                endPoint: UnitPoint(x: 0.65, y: 0.75)
+                endPoint: GameCardWash.awayEnd
             )
             LinearGradient(
-                colors: [teamColor(request.game.homeCompetitor).opacity(0.55), .clear],
+                colors: [teamColor(request.game.homeCompetitor).opacity(GameCardWash.homeOpacity), .clear],
                 startPoint: .topTrailing,
-                endPoint: UnitPoint(x: 0.35, y: 0.75)
+                endPoint: GameCardWash.homeEnd
             )
         }
     }
@@ -1526,19 +1553,19 @@ struct GameDetailContentView: View, Equatable {
     private var backgroundLayer: some View {
         ZStack {
             // Same card base as the player-stats pages.
-            Color(white: 0.10).ignoresSafeArea()
+            GameCardWash.base.ignoresSafeArea()
             // Strong colour wash, Apple Sports-style. Two team colours for a
             // fixture; the series' own colour for a field event, which has no
             // two sides to draw from.
             LinearGradient(
-                colors: [(isFieldEvent ? fieldTint : awayWash).opacity(0.65), .clear],
+                colors: [(isFieldEvent ? fieldTint : awayWash).opacity(GameCardWash.awayOpacity), .clear],
                 startPoint: .topLeading,
-                endPoint: UnitPoint(x: 0.65, y: 0.75)
+                endPoint: GameCardWash.awayEnd
             )
             LinearGradient(
-                colors: [(isFieldEvent ? fieldTint : homeWash).opacity(0.55), .clear],
+                colors: [(isFieldEvent ? fieldTint : homeWash).opacity(GameCardWash.homeOpacity), .clear],
                 startPoint: .topTrailing,
-                endPoint: UnitPoint(x: 0.35, y: 0.75)
+                endPoint: GameCardWash.homeEnd
             )
         }
         .ignoresSafeArea()
@@ -1553,11 +1580,11 @@ struct GameDetailContentView: View, Equatable {
     /// as its identity.
     private var awayWash: Color {
         _ = crestsSampled
-        return LogoGlow.field(hex: detail.awaySide.colorHex, forLogo: detail.awaySide.logo) ?? detail.awaySide.color
+        return GameCardWash.color(hex: detail.awaySide.colorHex, logo: detail.awaySide.logo, fallback: detail.awaySide.color)
     }
     private var homeWash: Color {
         _ = crestsSampled
-        return LogoGlow.field(hex: detail.homeSide.colorHex, forLogo: detail.homeSide.logo) ?? detail.homeSide.color
+        return GameCardWash.color(hex: detail.homeSide.colorHex, logo: detail.homeSide.logo, fallback: detail.homeSide.color)
     }
 
     /// Formula 1's red, the PGA TOUR's navy.
@@ -2216,6 +2243,13 @@ struct GameDetailContentView: View, Equatable {
                             viewModel.triggerSelectionHaptic()
                             presentLineupPlayer(tapped)
                         }
+                        // A different view per team, not the same chips
+                        // moved: the players were keyed by their slot, so a
+                        // 4-3-3 becoming a 4-2-3-1 slid them across the
+                        // pitch. Now the other team's formation simply
+                        // replaces it.
+                        .id(lineupSide)
+                        .transition(.identity)
                     } else {
                         VStack(spacing: 6) {
                             ForEach(lineup.starters) { player in
