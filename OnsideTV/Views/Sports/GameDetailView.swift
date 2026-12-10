@@ -197,8 +197,7 @@ enum GameCardWash {
 
 /// The two team colours as glows from the card's top corners, away from the
 /// left and home from the right, mixing across the middle while each side
-/// still reads as its team's. A little stronger than they first were, with
-/// the home glow kept a touch lighter because it's drawn over the away one.
+/// still reads as its team's. A little stronger than they first were.
 struct GameCardWashView: View {
     let away: Color
     let home: Color
@@ -206,15 +205,21 @@ struct GameCardWashView: View {
     var body: some View {
         ZStack {
             GameCardWash.base
+            // The away glow is the stronger and reaches further: the home
+            // one is drawn over it and was leaving the left side faint.
             LinearGradient(
-                colors: [away.opacity(0.78), .clear],
+                stops: [
+                    .init(color: away.opacity(0.95), location: 0),
+                    .init(color: away.opacity(0.6), location: 0.45),
+                    .init(color: .clear, location: 1),
+                ],
                 startPoint: .topLeading,
-                endPoint: UnitPoint(x: 0.68, y: 0.78)
+                endPoint: UnitPoint(x: 0.75, y: 0.85)
             )
             LinearGradient(
-                colors: [home.opacity(0.66), .clear],
+                colors: [home.opacity(0.62), .clear],
                 startPoint: .topTrailing,
-                endPoint: UnitPoint(x: 0.32, y: 0.78)
+                endPoint: UnitPoint(x: 0.38, y: 0.75)
             )
         }
     }
