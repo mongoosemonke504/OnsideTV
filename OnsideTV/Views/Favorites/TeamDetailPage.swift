@@ -1250,9 +1250,9 @@ struct TeamDetailPage: View {
 
     /// Opens the app's existing game card, which owns the stats, the lineups
     /// and the "Watch Stream" action — no reason to rebuild any of that here.
+    /// It draws over this page, which stays put for when the card is closed.
     private func openGameCard(_ game: ESPNEvent) {
         let sport = scoreViewModel.sportType(for: game)
         scoreViewModel.deepLinkRequest = scoreViewModel.makeDetailRequest(for: game, sport: sport)
-        DetailRouter.shared.close()
     }
 }

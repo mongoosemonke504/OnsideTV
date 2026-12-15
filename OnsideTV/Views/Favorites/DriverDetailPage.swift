@@ -429,9 +429,8 @@ struct DriverDetailPage: View {
         return Button(action: {
             guard SwipeTapGuard.tapsAllowed else { return }
             viewModel.triggerSelectionHaptic()
-            // Closes this page and opens the weekend's game card — the same
-            // card the hub and the home shelves open.
-            DetailRouter.shared.close()
+            // Opens the weekend's game card over this page — the same card
+            // the hub and the home shelves open.
             scoreViewModel.presentRaceCard(race)
         }) {
             VStack(alignment: .leading, spacing: 12) {
@@ -678,7 +677,6 @@ struct DriverDetailPage: View {
     /// channel-matching search the hub uses.
     private func watch(_ race: ESPNEvent) {
         let (home, away) = race.searchTerms
-        DetailRouter.shared.close()
         viewModel.runSmartSearch(gameID: race.id, home: home, away: away,
                                  sport: .f1, network: race.streamNetworkHint, event: race)
     }

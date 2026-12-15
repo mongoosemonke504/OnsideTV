@@ -833,13 +833,6 @@ struct MainViewModifiers: ViewModifier {
             // The same, for multi-view's close swipe. Additive, and each is 0
             // unless its own screen is up.
             .modifier(DetailUnderlayParallax(cover: MultiViewDismiss.shared.cover))
-            // "Finding best stream..." — root level for the same reason as
-            // the picker below it: the search is kicked off from home shelves
-            // and search results too, and used to give no feedback at all
-            // anywhere outside the Sports hub.
-            .overlay {
-                if viewModel.isSearchingGame { StreamSearchOverlay() }
-            }
             // Manual stream picker for "Stream List". Presented at the root
             // so it works from the home shelves and search too, not only from
             // inside the Sports hub.
@@ -859,6 +852,14 @@ struct MainViewModifiers: ViewModifier {
                     scoreViewModel: scoreViewModel,
                     playAction: playAction
                 )
+            }
+            // "Finding best stream..." — root level for the same reason as
+            // the picker above: the search is kicked off from home shelves
+            // and search results too, and used to give no feedback at all
+            // anywhere outside the Sports hub. Over the team pages too, which stay
+            // open under a game card and its Watch button.
+            .overlay {
+                if viewModel.isSearchingGame { StreamSearchOverlay() }
             }
             // Plays a recording over the HOME screen (transparent cover). A
             // recording tapped inside the live player routes here after that

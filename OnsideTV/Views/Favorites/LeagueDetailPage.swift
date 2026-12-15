@@ -640,7 +640,6 @@ struct LeagueDetailPage: View {
                         // behind it; the rest of the calendar is reference.
                         guard let game = scheduleEvent(for: entry.id) else { return }
                         viewModel.triggerSelectionHaptic()
-                        DetailRouter.shared.close()
                         if sport == .f1 {
                             scoreViewModel.presentRaceCard(game)
                         } else {
@@ -867,7 +866,6 @@ struct LeagueDetailPage: View {
                                     default:
                                         scoreViewModel.deepLinkRequest = scoreViewModel.makeDetailRequest(for: game, sport: s)
                                     }
-                                    DetailRouter.shared.close()
                                 }) {
                                     TeamGameRow(game: game, dateFormatter: Self.dateFmt)
                                 }
