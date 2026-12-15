@@ -7,6 +7,9 @@ class RecordingManager: NSObject, ObservableObject {
     static let shared = RecordingManager()
 
     @Published var recordings: [Recording] = []
+    /// Recordings having their clock put right (see `RecordingTimeline`). A
+    /// few seconds each; they aren't played until it's done.
+    @Published private(set) var repairing: Set<UUID> = []
 
 
     private var activeRecorders: [UUID: StreamRecorder] = [:]
@@ -31,6 +34,7 @@ class RecordingManager: NSObject, ObservableObject {
     override init() {
         super.init()
         loadRecordings()
+        repairOlderRecordings()
         checkSchedules()
         // Recordings scheduled before these existed.
         for rec in recordings where rec.status == .scheduled { RecordingAlerts.schedule(for: rec) }
@@ -245,10 +249,8 @@ class RecordingManager: NSObject, ObservableObject {
             recordings[index].status = .completed
             recordings[index].localFileName = filename
             saveRecordings()
-            measure(filename: filename, recordingID: rec.id)
-            // Remux any stale .ts left from a previous crash so it gets a
-            // seek table and switches to KSPlayer on next playback.
-            remuxToMP4(tsFilename: filename, recordingID: rec.id)
+            // Remuxed as well, so one left from a crash gets a seek table.
+            finish(filename: filename, recordingID: rec.id, remux: true)
         } else {
             recordings[index].status = .failed
             saveRecordings()
@@ -338,11 +340,7 @@ class RecordingManager: NSObject, ObservableObject {
                     let scheduled = recording.endTime.timeIntervalSince(recording.startTime)
                     self.recordings[idx].recordedDuration = max(1, min(wall, scheduled))
                     self.saveRecordings()
-                    self.measure(filename: filename, recordingID: recording.id)
-
-                    // Remux to MP4 in the background.  KSPlayer/AVPlayer will then
-                    // give perfectly accurate scrubbing via the moov seek table.
-                    self.remuxToMP4(tsFilename: filename, recordingID: recording.id)
+                    self.finish(filename: filename, recordingID: recording.id, remux: true)
                 } else {
                     print("⚠️ Recording too small (\(size) bytes), marking as failed.")
                     self.recordings[idx].status = .failed
@@ -357,18 +355,61 @@ class RecordingManager: NSObject, ObservableObject {
 
     }
 
+    private static let repairedKey = "repairedRecordingFiles"
+
+    /// Puts the file's clock right, then measures it (the length is wrong
+    /// until then), then tries for an MP4.
+    private func finish(filename: String, recordingID: UUID, remux: Bool) {
+        let url = getDocumentsDirectory().appendingPathComponent(filename)
+        guard !repairing.contains(recordingID), FileManager.default.fileExists(atPath: url.path) else { return }
+        repairing.insert(recordingID)
+        // Finishing it matters most when the recording ended with the app in
+        // the background. Cut short, it's done again at the next launch.
+        var assertion = UIBackgroundTaskIdentifier.invalid
+        assertion = UIApplication.shared.beginBackgroundTask(withName: "RecordingRepair") {
+            UIApplication.shared.endBackgroundTask(assertion)
+            assertion = .invalid
+        }
+        Task {
+            if await RecordingTimeline.repair(file: url) {
+                print("🔧 [Recording] Clock jumps repaired in \(filename)")
+            }
+            var done = UserDefaults.standard.stringArray(forKey: Self.repairedKey) ?? []
+            done.append(filename)
+            UserDefaults.standard.set(done, forKey: Self.repairedKey)
+            await measure(filename: filename, recordingID: recordingID)
+            repairing.remove(recordingID)
+            if remux { remuxToMP4(tsFilename: filename, recordingID: recordingID) }
+            if assertion != .invalid { UIApplication.shared.endBackgroundTask(assertion); assertion = .invalid }
+        }
+    }
+
+    /// Recordings from before the repair existed, or whose repair was cut
+    /// short. Each file is only ever looked at once.
+    private func repairOlderRecordings() {
+        let done = Set(UserDefaults.standard.stringArray(forKey: Self.repairedKey) ?? [])
+        let waiting = recordings.filter {
+            $0.status == .completed && $0.localFileName?.hasSuffix(".ts") == true && !done.contains($0.localFileName ?? "")
+        }
+        guard !waiting.isEmpty else { return }
+        // Once the app object exists: this runs from its launch.
+        Task {
+            for rec in waiting {
+                if let filename = rec.localFileName { finish(filename: filename, recordingID: rec.id, remux: false) }
+            }
+        }
+    }
+
     /// The length of what was actually recorded, read from the file. The time
     /// between start and end overstates it for a recording that started late
     /// or had a gap in the middle.
-    private func measure(filename: String, recordingID: UUID) {
+    private func measure(filename: String, recordingID: UUID) async {
         let url = getDocumentsDirectory().appendingPathComponent(filename)
-        Task {
-            guard let length = await RecordingHLSServer.index(file: url)?.duration, length > 1,
-                  let idx = recordings.firstIndex(where: { $0.id == recordingID }),
-                  recordings[idx].localFileName == filename else { return }
-            recordings[idx].recordedDuration = length
-            saveRecordings()
-        }
+        guard let length = await RecordingHLSServer.index(file: url)?.duration, length > 1,
+              let idx = recordings.firstIndex(where: { $0.id == recordingID }),
+              recordings[idx].localFileName == filename else { return }
+        recordings[idx].recordedDuration = length
+        saveRecordings()
     }
     
     func stopRecording(_ id: UUID) {

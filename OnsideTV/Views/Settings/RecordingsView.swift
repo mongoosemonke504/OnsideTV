@@ -1209,7 +1209,18 @@ struct RecordingPlayerView: View {
 
     var body: some View {
         Group {
-            if let ch = recordingChannel {
+            if manager.repairing.contains(recording.id) {
+                ZStack {
+                    Color.black.ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        ProgressView().tint(.white)
+                        Text("Getting this recording ready…")
+                            .foregroundStyle(.white.opacity(0.7))
+                        Button("Close") { dismiss() }
+                            .foregroundStyle(.white)
+                    }
+                }
+            } else if let ch = recordingChannel {
                 CustomVideoPlayerView(
                     channel: ch,
                     viewModel: viewModel,          // enables the portrait split info panel
@@ -1270,7 +1281,8 @@ struct RecordingPlayerView: View {
         // resets the engine's clock mode, and the file changes under a playing
         // recording when the background .ts → .mp4 remux lands, so that swap has
         // to re-arm it too.
-        .task(id: recordingChannel?.streamURL ?? "") {
+        .task(id: "\(recordingChannel?.streamURL ?? "")|\(manager.repairing.contains(recording.id))") {
+            guard !manager.repairing.contains(recording.id) else { return }
             try? await Task.sleep(nanoseconds: 800_000_000) // 0.8s — after play() fires
             // currentRecording (not the captured struct) so we pick up the
             // actual recorded duration even if it was finalized just before
