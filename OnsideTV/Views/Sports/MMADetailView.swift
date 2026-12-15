@@ -99,7 +99,7 @@ final class MMADetailViewModel: ObservableObject {
         while !Task.isCancelled {
             await refresh()
             guard statusState != "post" else { return }
-            await Task.pause(seconds: 20)
+            await Task.pause(seconds: 10)
         }
     }
 

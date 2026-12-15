@@ -288,7 +288,11 @@ class ScoreViewModel: ObservableObject {
     private var fetchStartedAt = Date.distantPast
     /// Runs `tick()`. See there.
     private var refreshTimer: Timer?
-    private var liveRefreshRunning = false
+    /// The partial refreshes under way. Each kind waits only for its own: a
+    /// slow scoreboard among all the live ones mustn't hold up the game on the
+    /// Lock Screen.
+    private enum RefreshKind { case live, tracked, card }
+    private var refreshing: Set<RefreshKind> = []
     private var lastLiveRefresh = Date.distantPast
     private var lastTrackedRefresh = Date.distantPast
     /// When each game's current copy was asked for by a live refresh, so a
@@ -748,52 +752,54 @@ class ScoreViewModel: ObservableObject {
         case tennis
     }
 
-    /// Every fifteen seconds, for as long as the app is running. A timer of
+    /// Every five seconds, for as long as the app is running. A timer of
     /// this object's own rather than one hanging off a view, so it carries on
     /// in the background while something is keeping the app awake.
     private func startRefreshing() {
-        let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
-        timer.tolerance = 2
+        timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
     }
 
-    /// Three jobs. Games on the Lock Screen: every fifteen seconds, thirty in
-    /// the background. Games in play or about to start: every thirty. And
-    /// every scoreboard in the app, for games being added, on the slower clock
-    /// in `fetchScores`.
+    /// Three jobs. Games on the Lock Screen: every ten seconds, fifteen in the
+    /// background. Games in play or about to start: every fifteen, since each
+    /// change redraws the lists. And every scoreboard in the app, for games
+    /// being added, on the slower clock in `fetchScores`. ESPN's own copies
+    /// are up to ten seconds old, so asking faster brings the same answer.
     private func tick() {
         let inBackground = UIApplication.shared.applicationState == .background
         let now = Date()
         let tracked = GameActivityManager.shared.currentGameIDs
         let underWay = GameActivityManager.shared.hasGameUnderWay
 
-        // 28, not 30: the timer may fire a moment early, and a strict thirty
-        // would then wait for the tick after.
+        // A second under each: the timer may fire a moment early, and the full
+        // figure would then wait for the tick after.
         if inBackground {
             // Waiting for one to start needs only a look now and then.
             guard !tracked.isEmpty,
-                  now.timeIntervalSince(lastTrackedRefresh) >= (underWay ? 28 : 240) else { return }
+                  now.timeIntervalSince(lastTrackedRefresh) >= (underWay ? 14 : 240) else { return }
             Task { await refreshLiveActivityGames() }
             return
         }
 
-        Task {
-            if now.timeIntervalSince(lastLiveRefresh) >= 28 {
+        if underWay, now.timeIntervalSince(lastTrackedRefresh) >= 9 {
+            Task { await refreshLiveActivityGames() }
+        }
+        if now.timeIntervalSince(lastLiveRefresh) >= 14 {
+            Task {
                 await refreshLiveGames()
-            } else if underWay {
-                await refreshLiveActivityGames()
+                await fetchScores(silent: true)
             }
-            await fetchScores(silent: true)
         }
     }
 
     /// The app is back on screen: everything on it may be hours old.
     func refreshOnReturn() async {
         // Whatever was under way when the app was suspended isn't coming back.
-        liveRefreshRunning = false
+        refreshing.removeAll()
         async let live: Void = refreshLiveGames()
         async let all: Void = fetchScores(forceRefresh: true, silent: true)
         _ = await (live, all)
@@ -812,7 +818,7 @@ class ScoreViewModel: ObservableObject {
             guard game.status.type.state == "pre" else { return false }
             let untilStart = game.gameDate.timeIntervalSince(now)
             return untilStart < 5 * 60 && untilStart > -6 * 3600
-        })
+        }, as: .live)
     }
 
     /// Only what the running Live Activities need.
@@ -825,14 +831,14 @@ class ScoreViewModel: ObservableObject {
             // Not in any list yet, such as a launch into the background.
             await fetchScores(forceRefresh: true, silent: true)
         } else {
-            await refresh(wanted)
+            await refresh(wanted, as: .tracked)
         }
     }
 
     /// One game's scoreboard, asked for by its open card when the card sees
     /// the score move first.
     func refreshGame(_ id: String) async {
-        await refresh(feeds { $0.id == id })
+        await refresh(feeds { $0.id == id }, as: .card)
     }
 
     /// The app's newest copy of a game, or the one given if it has none.
@@ -882,10 +888,10 @@ class ScoreViewModel: ObservableObject {
         return found
     }
 
-    private func refresh(_ feeds: Set<ScoreFeed>) async {
-        guard !feeds.isEmpty, !liveRefreshRunning else { return }
-        liveRefreshRunning = true
-        defer { liveRefreshRunning = false }
+    private func refresh(_ feeds: Set<ScoreFeed>, as kind: RefreshKind) async {
+        guard !feeds.isEmpty, !refreshing.contains(kind) else { return }
+        refreshing.insert(kind)
+        defer { refreshing.remove(kind) }
         let askedAt = Date()
 
         // A feed that fails simply has nothing to add; the rest still land.

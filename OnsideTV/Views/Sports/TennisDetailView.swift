@@ -94,7 +94,7 @@ final class TennisDetailViewModel: ObservableObject {
     func refreshLoop() async {
         await loadExtras()
         while !Task.isCancelled && game.status.type.state != "post" {
-            await Task.pause(seconds: 20)
+            await Task.pause(seconds: 10)
             guard !Task.isCancelled else { return }
             guard let path = game.tennisPath else { return }
             if let fresh = await TennisFeed.fetchMatch(id: game.id, tennisPath: path, session: ScoreViewModel.noCacheSession) {

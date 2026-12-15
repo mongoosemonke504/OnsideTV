@@ -391,7 +391,7 @@ final class GameDetailViewModel: ObservableObject {
         await fetch()
         while !Task.isCancelled && statusState != "post" {
             let soon = request.game.gameDate.timeIntervalSinceNow < 10 * 60
-            await Task.pause(seconds: isLive ? 20 : (soon ? 30 : 300))
+            await Task.pause(seconds: isLive ? 10 : (soon ? 15 : 300))
             if Task.isCancelled { break }
             await fetch()
         }

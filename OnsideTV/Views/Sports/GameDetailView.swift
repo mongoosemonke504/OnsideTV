@@ -1155,15 +1155,15 @@ struct GameDetailContentView: View, Equatable {
             if let first = availableTabs.first, scrolledTab != first { scrolledTab = first }
             await fieldModel.load(event: request.game, isRace: isRace, viewModel: viewModel)
             if let first = availableTabs.first, !availableTabs.contains(tab) { scrolledTab = first }
-            // The scoreboard copy is refreshed every half minute; the full
-            // leaderboard is a request of its own, so once a minute.
+            // The scoreboard copy is refreshed every fifteen seconds; the full
+            // leaderboard is a request of its own, so every thirty.
             var rounds = 0
             while !Task.isCancelled {
                 await Task.pause(seconds: 15)
                 if Task.isCancelled { break }
                 fieldModel.adopt(scoreViewModel.latest(request.game))
                 rounds += 1
-                if rounds % 4 == 0, fieldGame.isLiveNow {
+                if rounds % 2 == 0, fieldGame.isLiveNow {
                     await fieldModel.reload(event: fieldGame, isRace: isRace)
                 }
             }
