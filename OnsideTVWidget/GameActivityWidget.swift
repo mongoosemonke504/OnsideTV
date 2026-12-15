@@ -647,13 +647,19 @@ private func liveClock(context: ActivityViewContext<GameActivityAttributes>, siz
             .kerning(1)
             .foregroundStyle(.white.opacity(0.6))
     } else if context.isStale {
-        // Nothing from the app for three minutes (it was closed, or there's
-        // no connection). Saying so beats an old score that looks live.
-        Label("Tap to update", systemImage: "arrow.clockwise")
-            .font(.system(size: size - 1, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.6))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+        // Nothing from the app for a while (it was closed, or there's no
+        // connection). Saying so beats an old score that looks live, and the
+        // button fetches the new one right here.
+        Button(intent: RefreshGameActivityIntent()) {
+            Label("Update", systemImage: "arrow.clockwise")
+                .font(.system(size: size - 1, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(.white.opacity(0.15)))
+        }
+        .buttonStyle(.plain)
     } else {
         HStack(spacing: 5) {
             Circle().fill(Color.red).frame(width: 5, height: 5)

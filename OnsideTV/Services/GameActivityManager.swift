@@ -20,7 +20,10 @@ final class GameActivityManager: ObservableObject {
             progress = progress.filter { trackedGameIDs.contains($0.key) }
             // After this call returns: the recording manager asks straight
             // back, and the first change comes from this object's own init.
-            Task { RecordingManager.shared.backgroundNeedChanged() }
+            Task {
+                RecordingManager.shared.backgroundNeedChanged()
+                LiveScoreKeepAlive.shared.stopIfIdle()
+            }
         }
     }
 
@@ -119,6 +122,7 @@ final class GameActivityManager: ObservableObject {
         // the logo fetch below (attributes are immutable once requested).
         trackedGameIDs.insert(game.id)
         progress[game.id] = Progress(state: game.isLiveNow ? "in" : game.status.type.state, start: game.gameDate)
+        LiveScoreKeepAlive.shared.askIfNeeded()
 
         let home = game.homeCompetitor
         let away = game.awayCompetitor
@@ -237,6 +241,10 @@ final class GameActivityManager: ObservableObject {
         guard !trackedGameIDs.isEmpty else { return }
         var byID: [String: ESPNEvent] = [:]
         for game in pool { byID[game.id] = game }
+        // In the background an update can be dropped without a word, so what
+        // was last sent is no proof of what's showing: always send.
+        let inBackground = UIApplication.shared.applicationState == .background
+        var pushes: [Task<Void, Never>] = []
 
         for gameID in trackedGameIDs {
             guard let activity = activities[gameID] else { continue }
@@ -261,12 +269,12 @@ final class GameActivityManager: ObservableObject {
             known.missing = 0
             // Nothing new on it: only worth sending again to say it's still
             // current, which is what the stale date does.
-            let unchanged = known.shown == state && now.timeIntervalSince(known.shownAt) < 50
+            let unchanged = !inBackground && known.shown == state && now.timeIntervalSince(known.shownAt) < 50
             if !unchanged { known.shown = state; known.shownAt = now }
             progress[gameID] = known
             if unchanged { continue }
             let staleDate = Self.staleDate(for: game)
-            Task {
+            pushes.append(Task {
                 if state.isFinal {
                     await activity.end(
                         .init(state: state, staleDate: nil),
@@ -275,20 +283,47 @@ final class GameActivityManager: ObservableObject {
                 } else {
                     await activity.update(.init(state: state, staleDate: staleDate))
                 }
-            }
+            })
             if state.isFinal {
                 activities.removeValue(forKey: gameID)
                 trackedGameIDs.remove(gameID)
             }
         }
+        lastPushes = pushes
+        if inBackground, !pushes.isEmpty { holdWhile(pushes) }
         // A game further off than three hours may now be within them.
         RecordingManager.shared.backgroundNeedChanged()
+    }
+
+    /// The updates most recently sent, for a caller that has to wait for them.
+    private var lastPushes: [Task<Void, Never>] = []
+
+    func finishUpdates() async {
+        for push in lastPushes { await push.value }
+    }
+
+    /// Marks the app as finishing a piece of work while the updates go out:
+    /// one that is only playing audio has them refused.
+    private func holdWhile(_ pushes: [Task<Void, Never>]) {
+        var assertion = UIBackgroundTaskIdentifier.invalid
+        func release() {
+            guard assertion != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(assertion)
+            assertion = .invalid
+        }
+        assertion = UIApplication.shared.beginBackgroundTask(withName: "LiveActivityUpdate") {
+            MainActor.assumeIsolated { release() }
+        }
+        Task {
+            for push in pushes { await push.value }
+            release()
+        }
     }
 
     /// After this with no word from the app, the card stops presenting its
     /// score as current. Only once the game is on: before it, nothing moves.
     private nonisolated static func staleDate(for game: ESPNEvent) -> Date? {
-        game.isLiveNow ? Date().addingTimeInterval(3 * 60) : nil
+        game.isLiveNow ? Date().addingTimeInterval(90) : nil
     }
 
     /// The top of a field event's leaderboard, already formatted for display.

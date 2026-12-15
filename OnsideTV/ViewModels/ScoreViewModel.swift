@@ -5,6 +5,10 @@ import SwiftUI
 
 @MainActor
 class ScoreViewModel: ObservableObject {
+    /// The app's own. Shared so the Lock Screen's refresh button, which can
+    /// start the app with no screen at all, has something to ask.
+    static let shared = ScoreViewModel()
+
     @Published var filteredGames: [SportType: [ESPNEvent]] = [:]
     @Published var filteredSectionsMap: [SportType: [SoccerGameSection]] = [:]
     @Published var selectedSport: SportType = .pinned
@@ -833,6 +837,15 @@ class ScoreViewModel: ObservableObject {
         } else {
             await refresh(wanted, as: .tracked)
         }
+    }
+
+    /// The refresh button on the Lock Screen. May be what launched the app, and
+    /// returns only once the cards have the new score: the app can be
+    /// suspended as soon as it does.
+    func refreshLiveActivitiesNow() async {
+        refreshing.remove(.tracked)
+        await refreshLiveActivityGames()
+        await GameActivityManager.shared.finishUpdates()
     }
 
     /// One game's scoreboard, asked for by its open card when the card sees

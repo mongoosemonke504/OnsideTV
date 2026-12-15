@@ -114,6 +114,8 @@ public class PlayerEngine: NSObject, ObservableObject {
     private var unexpectedPauseCount = 0
 
     public private(set) var currentURL: URL?
+    /// A stream is open, playing or paused. `currentURL` outlives a closed one.
+    var hasOpenStream: Bool { currentBackend != .none }
 
     public var onRequestTimeshiftURL: ((Date) async -> URL?)?
     private var lastPauseDate: Date?

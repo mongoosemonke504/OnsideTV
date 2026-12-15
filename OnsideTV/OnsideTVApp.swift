@@ -73,6 +73,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // Up from the first moment, background launches included: a recording
         // that is due starts now, not when some screen first asks for it.
         _ = RecordingManager.shared
+        _ = LiveScoreKeepAlive.shared
         return true
     }
 
@@ -101,7 +102,7 @@ struct OnsideTVApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     @StateObject private var channelViewModel = ChannelViewModel.shared
-    @StateObject private var scoreViewModel = ScoreViewModel()
+    @StateObject private var scoreViewModel = ScoreViewModel.shared
     @Environment(\.scenePhase) var scenePhase
 
 
@@ -138,7 +139,7 @@ struct OnsideTVApp: App {
                     // Lets a background wake bring Live Activities up to date,
                     // and end those whose games have finished.
                     BackgroundManager.shared.refreshLiveActivities = { [scoreViewModel] in
-                        await scoreViewModel.refreshLiveActivityGames()
+                        await scoreViewModel.refreshLiveActivitiesNow()
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in

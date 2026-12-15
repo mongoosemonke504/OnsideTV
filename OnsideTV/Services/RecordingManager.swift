@@ -58,7 +58,7 @@ class RecordingManager: NSObject, ObservableObject {
     /// background with something to record.
     private func holdBackground() {
         guard needsBackgroundRuntime, UIApplication.shared.applicationState == .background else { return }
-        startKeepAliveAudio()
+        if needsSilentAudio { startKeepAliveAudio() }
         for recorder in activeRecorders.values { recorder.resumeAudioIfNeeded() }
     }
 
@@ -118,6 +118,13 @@ class RecordingManager: NSObject, ObservableObject {
         hasRecordingWork || !GameActivityManager.shared.currentGameIDs.isEmpty
     }
 
+    /// A Live Activity is better kept up by location (see
+    /// `LiveScoreKeepAlive`); audio is its fallback when that was refused.
+    private var needsSilentAudio: Bool {
+        hasRecordingWork
+            || (!GameActivityManager.shared.currentGameIDs.isEmpty && !LiveScoreKeepAlive.shared.isAllowed)
+    }
+
     private var hasRecordingWork: Bool {
         let now = Date()
         return recordings.contains {
@@ -129,11 +136,11 @@ class RecordingManager: NSObject, ObservableObject {
     func backgroundNeedChanged() {
         updateClock()
         guard UIApplication.shared.applicationState == .background else { return }
-        if needsBackgroundRuntime { startKeepAliveAudio() } else { stopKeepAliveAudio() }
+        if needsSilentAudio { startKeepAliveAudio() } else { stopKeepAliveAudio() }
     }
 
     @objc private func appDidEnterBackground() {
-        guard needsBackgroundRuntime else { return }
+        guard needsSilentAudio else { return }
         startKeepAliveAudio()
     }
 
@@ -157,8 +164,9 @@ class RecordingManager: NSObject, ObservableObject {
             // For a Live Activity alone, a stream that is paused or buffering
             // is left its session as well: it, and its PiP window, will want
             // it back.
+            // Not `currentURL`, which outlives a closed stream.
             let playerHasSession = PlayerEngine.shared.isPlaying
-                || (!hasRecordingWork && PlayerEngine.shared.currentURL != nil)
+                || (!hasRecordingWork && PlayerEngine.shared.hasOpenStream)
             if !playerHasSession {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 try AVAudioSession.sharedInstance().setActive(true)
@@ -186,7 +194,7 @@ class RecordingManager: NSObject, ObservableObject {
     /// else needs background runtime, so the silent loop never outlives its
     /// purpose and drains the battery.
     private func reassessKeepAlive() {
-        if UIApplication.shared.applicationState == .background, needsBackgroundRuntime {
+        if UIApplication.shared.applicationState == .background, needsSilentAudio {
             startKeepAliveAudio()
         } else {
             stopKeepAliveAudio()
