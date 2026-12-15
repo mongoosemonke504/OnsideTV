@@ -160,7 +160,9 @@ class ScoreViewModel: ObservableObject {
         deepLinkRequest = request
     }
 
-    func makeDetailRequest(for game: ESPNEvent, sport: SportType) -> GameDetailRequest {
+    func makeDetailRequest(for tapped: ESPNEvent, sport: SportType) -> GameDetailRequest {
+        // The newest copy there is, whatever screen's list it was opened from.
+        let game = latest(tapped)
         var resolved = sport
         if sport == .pinned { resolved = sportType(for: game) }
         let competitions = SportType.soccerCompetitionGroups.flatMap { $0.competitions }
@@ -254,6 +256,10 @@ class ScoreViewModel: ObservableObject {
     static let noCacheSession: URLSession = {
         let config = URLSessionConfiguration.default
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        // A refresh is published once every feed has answered, so one feed
+        // hanging for the default minute held up every other score.
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 25
         return URLSession(configuration: config)
     }()
     
@@ -279,6 +285,18 @@ class ScoreViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var lastFetchTime = Date.distantPast
     private var fetchTask: Task<Void, Never>?
+    private var fetchStartedAt = Date.distantPast
+    /// Runs `tick()`. See there.
+    private var refreshTimer: Timer?
+    private var liveRefreshRunning = false
+    private var lastLiveRefresh = Date.distantPast
+    private var lastTrackedRefresh = Date.distantPast
+    /// When each game's current copy was asked for by a live refresh, so a
+    /// slower full refresh that set off earlier can't put an older score back.
+    private var gameAskedAt: [String: Date] = [:]
+    /// False until the first answer from the network this launch. Until then
+    /// the fixtures are last session's, off the disk.
+    private var hasFreshScores = false
     /// Fingerprint of the fixtures at the last `saveGamesCache()` write, so a
     /// refresh that came back identical doesn't re-encode the lot.
     private var lastSavedGamesFingerprint: Int?
@@ -324,6 +342,7 @@ class ScoreViewModel: ObservableObject {
         loadCachedData()
         loadTeamCatalog()
         Task { await fetchScores() }
+        startRefreshing()
     }
 
     /// True once a forced catalog refresh has been asked for this session, so
@@ -719,28 +738,240 @@ class ScoreViewModel: ObservableObject {
         }
     }
 
-    /// The sports whose feeds carry these games — what a Live Activity refresh
-    /// needs, as opposed to every feed in the app.
-    func sports(carrying gameIDs: Set<String>) -> Set<SportType> {
-        var found: Set<SportType> = []
-        for (sport, games) in masterGames where games.contains(where: { gameIDs.contains($0.id) }) {
-            found.insert(sport)
+    // MARK: Keeping scores current
+
+    /// One scoreboard that can be refreshed on its own. Soccer goes by
+    /// competition: a whole bucket is dozens of requests to move one score.
+    private enum ScoreFeed: Hashable, Sendable {
+        case sport(SportType)
+        case soccer(SoccerCompetition)
+        case tennis
+    }
+
+    /// Every fifteen seconds, for as long as the app is running. A timer of
+    /// this object's own rather than one hanging off a view, so it carries on
+    /// in the background while something is keeping the app awake.
+    private func startRefreshing() {
+        let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
         }
-        for (sport, sections) in masterSectionsMap
-        where sections.contains(where: { $0.games.contains { gameIDs.contains($0.id) } }) {
-            found.insert(sport)
+        timer.tolerance = 2
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
+    }
+
+    /// Three jobs. Games on the Lock Screen: every fifteen seconds, thirty in
+    /// the background. Games in play or about to start: every thirty. And
+    /// every scoreboard in the app, for games being added, on the slower clock
+    /// in `fetchScores`.
+    private func tick() {
+        let inBackground = UIApplication.shared.applicationState == .background
+        let now = Date()
+        let tracked = GameActivityManager.shared.currentGameIDs
+        let underWay = GameActivityManager.shared.hasGameUnderWay
+
+        // 28, not 30: the timer may fire a moment early, and a strict thirty
+        // would then wait for the tick after.
+        if inBackground {
+            // Waiting for one to start needs only a look now and then.
+            guard !tracked.isEmpty,
+                  now.timeIntervalSince(lastTrackedRefresh) >= (underWay ? 28 : 240) else { return }
+            Task { await refreshLiveActivityGames() }
+            return
+        }
+
+        Task {
+            if now.timeIntervalSince(lastLiveRefresh) >= 28 {
+                await refreshLiveGames()
+            } else if underWay {
+                await refreshLiveActivityGames()
+            }
+            await fetchScores(silent: true)
+        }
+    }
+
+    /// The app is back on screen: everything on it may be hours old.
+    func refreshOnReturn() async {
+        // Whatever was under way when the app was suspended isn't coming back.
+        liveRefreshRunning = false
+        async let live: Void = refreshLiveGames()
+        async let all: Void = fetchScores(forceRefresh: true, silent: true)
+        _ = await (live, all)
+    }
+
+    /// Games being played, and any whose start is close or has just passed —
+    /// otherwise one that kicked off sat as "upcoming" until the next full
+    /// refresh noticed.
+    private func refreshLiveGames() async {
+        let now = Date()
+        lastLiveRefresh = now
+        let tracked = GameActivityManager.shared.currentGameIDs
+        let underWay = GameActivityManager.shared.hasGameUnderWay
+        await refresh(feeds { game in
+            if game.isLiveNow || (underWay && tracked.contains(game.id)) { return true }
+            guard game.status.type.state == "pre" else { return false }
+            let untilStart = game.gameDate.timeIntervalSince(now)
+            return untilStart < 5 * 60 && untilStart > -6 * 3600
+        })
+    }
+
+    /// Only what the running Live Activities need.
+    func refreshLiveActivityGames() async {
+        let tracked = GameActivityManager.shared.currentGameIDs
+        guard !tracked.isEmpty else { return }
+        lastTrackedRefresh = Date()
+        let wanted = feeds { tracked.contains($0.id) }
+        if wanted.isEmpty {
+            // Not in any list yet, such as a launch into the background.
+            await fetchScores(forceRefresh: true, silent: true)
+        } else {
+            await refresh(wanted)
+        }
+    }
+
+    /// One game's scoreboard, asked for by its open card when the card sees
+    /// the score move first.
+    func refreshGame(_ id: String) async {
+        await refresh(feeds { $0.id == id })
+    }
+
+    /// The app's newest copy of a game, or the one given if it has none.
+    func latest(_ game: ESPNEvent) -> ESPNEvent {
+        for games in masterGames.values {
+            if let hit = games.first(where: { $0.id == game.id }) { return hit }
+        }
+        for sections in masterSectionsMap.values {
+            for section in sections {
+                if let hit = section.games.first(where: { $0.id == game.id }) { return hit }
+            }
+        }
+        return game
+    }
+
+    /// The same for a whole list, in one pass over the fixtures.
+    func latest(_ games: [ESPNEvent]) -> [ESPNEvent] {
+        let ids = Set(games.map(\.id))
+        var newest: [String: ESPNEvent] = [:]
+        for pool in masterGames.values {
+            for game in pool where ids.contains(game.id) { newest[game.id] = game }
+        }
+        for sections in masterSectionsMap.values {
+            for section in sections {
+                for game in section.games where ids.contains(game.id) { newest[game.id] = game }
+            }
+        }
+        return newest.isEmpty ? games : games.map { newest[$0.id] ?? $0 }
+    }
+
+    private func feeds(where wanted: (ESPNEvent) -> Bool) -> Set<ScoreFeed> {
+        var found: Set<ScoreFeed> = []
+        for (sport, games) in masterGames where sport != .pinned && sport != .tennis && !sport.isSoccer {
+            if games.contains(where: wanted) { found.insert(.sport(sport)) }
+        }
+        for (sport, sections) in masterSectionsMap {
+            for section in sections where section.games.contains(where: wanted) {
+                if sport == .tennis {
+                    found.insert(.tennis)
+                } else if let competition = SportType.soccerCompetitionGroups
+                    .first(where: { $0.sport == sport })?.competitions
+                    .first(where: { $0.name == section.league }) {
+                    found.insert(.soccer(competition))
+                }
+            }
         }
         return found
     }
 
-    /// `limitedTo` restricts the refresh to those sports' feeds. The Live
-    /// Activity timer passes the sports of the games it is tracking: it fires
-    /// every twenty seconds for as long as one is pinned, and each firing used
-    /// to download and decode every scoreboard in the app — twenty-odd feeds,
-    /// three times a minute, to move one game's clock. A limited refresh also
-    /// leaves `lastFetchTime` alone, so the ordinary full refresh still comes
-    /// round on its own schedule.
-    func fetchScores(forceRefresh: Bool = false, silent: Bool = false, limitedTo: Set<SportType>? = nil) async {
+    private func refresh(_ feeds: Set<ScoreFeed>) async {
+        guard !feeds.isEmpty, !liveRefreshRunning else { return }
+        liveRefreshRunning = true
+        defer { liveRefreshRunning = false }
+        let askedAt = Date()
+
+        // A feed that fails simply has nothing to add; the rest still land.
+        var fresh: [String: ESPNEvent] = [:]
+        await withTaskGroup(of: [ESPNEvent].self) { group in
+            for feed in feeds {
+                group.addTask {
+                    switch feed {
+                    case .sport(let sport):
+                        guard let url = URL(string: sport.endpoint) else { return [] }
+                        return (try? await self.fetchEvents(url: url)) ?? []
+                    case .soccer(let competition):
+                        return (try? await self.fetchSoccerInternal(leagues: [competition]))?.1 ?? []
+                    case .tennis:
+                        return await self.fetchTennisInternal().1
+                    }
+                }
+            }
+            for await events in group {
+                for event in events { fresh[event.id] = event }
+            }
+        }
+        guard !fresh.isEmpty else { return }
+        hasFreshScores = true
+        if merge(fresh, askedAt: askedAt) {
+            updatePinnedGames()
+            // Ends in `recomputeLiveGames`, which brings the activities along.
+            applyFilter(text: currentSearchText)
+        } else {
+            syncLiveActivities(complete: false)
+        }
+    }
+
+    /// Swaps in the new copy of every game already listed. True if any of them
+    /// differed, so a quiet refresh re-renders nothing.
+    private func merge(_ fresh: [String: ESPNEvent], askedAt: Date) -> Bool {
+        var changed = false
+        func updated(_ games: [ESPNEvent]) -> [ESPNEvent]? {
+            var copy = games
+            var touched = false
+            for index in copy.indices {
+                let id = copy[index].id
+                guard let new = fresh[id], askedAt >= gameAskedAt[id] ?? .distantPast,
+                      new != copy[index] else { continue }
+                copy[index] = new
+                touched = true
+            }
+            return touched ? copy : nil
+        }
+        for (sport, games) in masterGames {
+            if let new = updated(games) { masterGames[sport] = new; changed = true }
+        }
+        for (sport, sections) in masterSectionsMap {
+            var touched = false
+            let new = sections.map { section -> SoccerGameSection in
+                guard let games = updated(section.games) else { return section }
+                touched = true
+                return SoccerGameSection(id: section.id, league: section.league, games: games)
+            }
+            if touched { masterSectionsMap[sport] = new; changed = true }
+        }
+        for id in fresh.keys { gameAskedAt[id] = max(askedAt, gameAskedAt[id] ?? .distantPast) }
+        return changed
+    }
+
+    /// A full refresh's games, except where a live refresh that set off later
+    /// has already brought a newer copy.
+    private func keepingNewer(_ games: [ESPNEvent], over known: [ESPNEvent], askedAt: Date) -> [ESPNEvent] {
+        let newer = known.filter { (gameAskedAt[$0.id] ?? .distantPast) > askedAt }
+        guard !newer.isEmpty else { return games }
+        let byID = Dictionary(newer.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return games.map { byID[$0.id] ?? $0 }
+    }
+
+    /// Every game the app knows, not the filtered lists: with those, typing in
+    /// the search field or hiding a sport took its games off the Lock Screen.
+    private func syncLiveActivities(complete: Bool) {
+        guard hasFreshScores, !GameActivityManager.shared.trackedGameIDs.isEmpty else { return }
+        var pool = masterGames.values.flatMap { $0 }
+        for sections in masterSectionsMap.values {
+            for section in sections { pool.append(contentsOf: section.games) }
+        }
+        GameActivityManager.shared.sync(pool: pool, complete: complete)
+    }
+
+    func fetchScores(forceRefresh: Bool = false, silent: Bool = false) async {
         // `silent` means "don't show the spinner". It used to ALSO skip the
         // freshness check, which is a different thing entirely — and the app's
         // 60-second background timer passes it, so every minute the app was
@@ -758,23 +989,31 @@ class ScoreViewModel: ObservableObject {
             }
             if !silent && isLoading { return }
         }
-        
+
+        // One is already on its way: wait for that one. Starting over threw
+        // away what it had, and with several callers doing it a refresh could
+        // go a long time without ever finishing. One that set off a while ago
+        // was probably cut short by the app being suspended, and is replaced.
+        if let running = fetchTask, Date().timeIntervalSince(fetchStartedAt) < 30 {
+            if !silent { withAnimation { isLoading = true } }
+            _ = await running.result
+            return
+        }
+
         fetchTask?.cancel()
         if !silent { withAnimation { isLoading = true } }
         self.errorMessage = nil
+        let startedAt = Date()
+        fetchStartedAt = startedAt
         
         let newTask = Task {
+            var gotSomething = false
             do {
                 await withTaskGroup(of: (SportType, [ESPNEvent]?, [SoccerGameSection]?).self) { group in
                     // The soccer buckets all read from the shared competition
                     // catalog (SportType.soccerCompetitionGroups) — the same
                     // list that drives the team catalog and the pickers.
-                    func wanted(_ sport: SportType) -> Bool {
-                        guard let limitedTo else { return true }
-                        return limitedTo.contains(sport)
-                    }
-
-                    for (bucket, competitions) in SportType.soccerCompetitionGroups where wanted(bucket) {
+                    for (bucket, competitions) in SportType.soccerCompetitionGroups {
                         group.addTask {
                             do {
                                 let (sections, games) = try await self.fetchSoccerInternal(leagues: competitions)
@@ -785,14 +1024,12 @@ class ScoreViewModel: ObservableObject {
 
                     // Tennis mirrors the soccer pattern: several feeds (ATP +
                     // WTA), sectioned output (one section per tournament draw).
-                    if wanted(.tennis) {
-                        group.addTask {
-                            let (sections, games) = await self.fetchTennisInternal()
-                            return (SportType.tennis, games.isEmpty ? nil : games, sections.isEmpty ? nil : sections)
-                        }
+                    group.addTask {
+                        let (sections, games) = await self.fetchTennisInternal()
+                        return (SportType.tennis, games.isEmpty ? nil : games, sections.isEmpty ? nil : sections)
                     }
 
-                    for sport in SportType.allCases where wanted(sport) {
+                    for sport in SportType.allCases {
                         if sport == .pinned || sport.isSoccer || sport == .tennis { continue }
                         group.addTask {
                             guard let url = URL(string: sport.endpoint) else { return (sport, nil, nil) }
@@ -828,7 +1065,9 @@ class ScoreViewModel: ObservableObject {
                         if let events { newGames[sport] = events }
                         if let secs = sections { newSections[sport] = secs }
                     }
+                    guard !Task.isCancelled else { return }
                     await MainActor.run {
+                        gotSomething = newGames.values.contains { !$0.isEmpty }
                         // An EMPTY result never replaces games we already have.
                         // A feed that answers with nothing — a blip, a rate
                         // limit, a scoreboard between days — used to wipe that
@@ -838,26 +1077,36 @@ class ScoreViewModel: ObservableObject {
                         // recent thing the app actually knows.
                         for (sport, events) in newGames {
                             if events.isEmpty, !(self.masterGames[sport] ?? []).isEmpty { continue }
-                            self.masterGames[sport] = events
-                            self.filteredGames[sport] = events
+                            self.masterGames[sport] = self.keepingNewer(
+                                events, over: self.masterGames[sport] ?? [], askedAt: startedAt)
                         }
                         for (sport, secs) in newSections {
                             if secs.isEmpty, !(self.masterSectionsMap[sport] ?? []).isEmpty { continue }
-                            self.masterSectionsMap[sport] = secs
-                            self.filteredSectionsMap[sport] = secs
+                            let known = (self.masterSectionsMap[sport] ?? []).flatMap(\.games)
+                            self.masterSectionsMap[sport] = secs.map {
+                                SoccerGameSection(id: $0.id, league: $0.league,
+                                                  games: self.keepingNewer($0.games, over: known, askedAt: startedAt))
+                            }
                         }
                     }
                 }
                 
+                // Cut short: whoever replaced it finishes the job. Carrying on
+                // would mark the scores as just refreshed when nothing came.
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    if gotSomething { self.hasFreshScores = true }
                     self.updatePinnedGames()
                     self.saveToCache()
                     // One walk of the fixtures, shared by the cache write and
                     // the logo warm-up — both only care whether anything moved.
                     let fingerprint = self.gamesFingerprint()
                     self.saveGamesCache(fingerprint: fingerprint)
-                    if limitedTo == nil { self.lastFetchTime = Date() }
+                    // Nothing arrived (no connection): try again in half a
+                    // minute instead of sitting out the whole window.
+                    self.lastFetchTime = gotSomething ? startedAt : Date().addingTimeInterval(-270)
                     self.applyFilter(text: self.currentSearchText)
+                    if gotSomething { self.syncLiveActivities(complete: true) }
                     let fixturesChanged = self.preloadImages(fingerprint: fingerprint)
                     self.migrateLegacyTeamKeys()
                     self.isLoading = false
@@ -881,6 +1130,7 @@ class ScoreViewModel: ObservableObject {
         }
         self.fetchTask = newTask
         _ = await newTask.result
+        if fetchTask == newTask { fetchTask = nil }
     }
     
     nonisolated private func fetchEvents(url: URL) async throws -> [ESPNEvent] {
@@ -972,6 +1222,10 @@ class ScoreViewModel: ObservableObject {
     /// score tick or filter input).
     @Published private(set) var allLiveGameIDsKey: Int = 0
 
+    /// Bumped whenever anything about a live game changes, its score and clock
+    /// included. For views that keep their own copy of the live games.
+    @Published private(set) var liveScoresKey: Int = 0
+
     /// Recompute `allLiveGames` from the current `filteredGames` /
     /// `filteredSectionsMap`. Call after either of those publishes.
     /// Whether a sport is one the Sports hub actually offers.
@@ -992,7 +1246,7 @@ class ScoreViewModel: ObservableObject {
             for section in sections { pool.append(contentsOf: section.games) }
         }
         // Fresh scores in hand — push them into any running Live Activities.
-        GameActivityManager.shared.sync(pool: pool)
+        syncLiveActivities(complete: false)
 
         // Reminders for games that already kicked off are moot — clear the
         // bell and any still-pending notification.
@@ -1032,7 +1286,9 @@ class ScoreViewModel: ObservableObject {
             if todaySeen.insert(game.id).inserted { today.append(game) }
         }
         let todaySorted = today.sorted { $0.gameDate < $1.gameDate }
-        if todaySorted.map(\.id) != self.allTodayGames.map(\.id) {
+        // The games themselves, not just their ids: comparing ids alone left
+        // the All tab on old scores until a game was added or dropped.
+        if todaySorted != self.allTodayGames {
             self.allTodayGames = todaySorted
         }
 
@@ -1044,15 +1300,18 @@ class ScoreViewModel: ObservableObject {
         if newIDs != oldIDs {
             self.allLiveGames = sorted
             self.allLiveGameIDsKey &+= 1
+            self.liveScoresKey &+= 1
             // The live set changed — warm the games most likely to be tapped so
             // the first detail card opens already populated instead of on a
             // spinner. Only fires on a real change, and the store skips
             // anything already cached or in flight.
             warmTopGameSummaries()
-        } else if !newIDs.isEmpty {
-            // Same id list — refresh the array so detail/score changes flow
-            // through to subscribers, but don't bump the key (no tasks fire).
+        } else if sorted != self.allLiveGames {
+            // Same games, new scores — refresh the array so they flow through
+            // to subscribers, but leave the id key alone: the expensive work
+            // hangs off that one.
             self.allLiveGames = sorted
+            self.liveScoresKey &+= 1
         }
     }
 

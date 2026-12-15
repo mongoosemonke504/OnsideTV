@@ -105,11 +105,6 @@ struct OnsideTVApp: App {
     @Environment(\.scenePhase) var scenePhase
 
 
-    let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
-    /// Faster tick used only while Live Activities are running — a game
-    /// clock that moves once a minute reads as frozen on the Lock Screen.
-    let liveActivityTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
-
     init() {
         // README recordings: `-demoMode` seeds a legal demo playlist and guide.
         // Runs first, before anything reads the saved accounts. Debug only.
@@ -143,40 +138,18 @@ struct OnsideTVApp: App {
                     // Lets a background wake bring Live Activities up to date,
                     // and end those whose games have finished.
                     BackgroundManager.shared.refreshLiveActivities = { [scoreViewModel] in
-                        await scoreViewModel.fetchScores(forceRefresh: true, silent: true)
+                        await scoreViewModel.refreshLiveActivityGames()
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         Task { await channelViewModel.handleAppActivation() }
-                        // Live Activities froze while the app was away —
-                        // push fresh scores into them immediately.
-                        if !GameActivityManager.shared.trackedGameIDs.isEmpty {
-                            Task { await scoreViewModel.fetchScores(forceRefresh: true, silent: true) }
-                        }
+                        // Scores stood still while the app was away. Every
+                        // return, whatever screen it is on: the first thing
+                        // seen shouldn't be the score from last time.
+                        Task { await scoreViewModel.refreshOnReturn() }
                     } else if phase == .background {
                         BackgroundManager.shared.scheduleAppRefresh()
-                    }
-                }
-                .onReceive(timer) { _ in
-
-                    Task {
-                        await scoreViewModel.fetchScores(silent: true)
-                    }
-                }
-                .onReceive(liveActivityTimer) { _ in
-                    let tracked = GameActivityManager.shared.trackedGameIDs
-                    guard !tracked.isEmpty else { return }
-                    // Explicitly forced: a tracked Live Activity is the one case
-                    // that genuinely wants a refresh faster than the freshness
-                    // window allows, and it only runs while one is on screen.
-                    // Limited to the feeds those games are actually in — see
-                    // `fetchScores(limitedTo:)`. (Empty when a tracked game is
-                    // not in any table, in which case everything is fetched.)
-                    let sports = scoreViewModel.sports(carrying: tracked)
-                    Task {
-                        await scoreViewModel.fetchScores(forceRefresh: true, silent: true,
-                                                         limitedTo: sports.isEmpty ? nil : sports)
                     }
                 }
         }

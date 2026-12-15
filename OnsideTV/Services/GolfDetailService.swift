@@ -99,7 +99,9 @@ nonisolated enum GolfDetailService {
     static func fetchTournament(eventID: String) async -> Tournament? {
         guard let url = URL(string: "https://site.web.api.espn.com/apis/site/v2/sports/golf/leaderboard?event=\(eventID)")
         else { return nil }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
+        // Never the cached copy: the leaderboard is asked for again all day.
+        guard let (data, _) = try? await URLSession.shared.data(
+                for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)),
               let res = try? JSONDecoder().decode(LeaderboardResponse.self, from: data),
               let event = res.events?.first
         else { return nil }

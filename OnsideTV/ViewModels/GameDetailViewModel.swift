@@ -344,6 +344,7 @@ final class GameDetailViewModel: ObservableObject {
         if let cached = GameSummaryStore.shared.entry(for: request.game.id) {
             self.summary = cached.summary
             self.lastSummaryData = cached.data
+            self.summaryIsUnchecked = true
             self.isLoading = false
             // Settled here, before the first body, rather than after the
             // first refresh — which, for a payload that came back unchanged,
@@ -369,15 +370,28 @@ final class GameDetailViewModel: ObservableObject {
     }
 
     var isLive: Bool {
-        (summary?.header?.competitions?.first?.status?.type?.state ?? request.game.status.type.state) == "in"
+        statusState == "in"
     }
 
-    /// Fetch once, then keep refreshing while the game is live. Runs inside
-    /// the view's `.task`, so dismissal cancels it automatically.
+    /// Told when the card sees the score or the state move, so the lists
+    /// behind it catch up at once instead of on their own next refresh.
+    var onScoreChange: (() -> Void)?
+    /// `summary` is one kept from earlier and not yet checked: the scoreboard
+    /// the card was opened from is the newer of the two.
+    private var summaryIsUnchecked = false
+
+    private var scoreLine: String {
+        "\(awaySide.score)-\(homeSide.score)-\(statusState)"
+    }
+
+    /// Fetch once, then keep refreshing until the game is over — a card opened
+    /// before the start used to load once and then sit through kick-off. Runs
+    /// inside the view's `.task`, so dismissal cancels it automatically.
     func refreshLoop() async {
         await fetch()
-        while !Task.isCancelled && isLive {
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
+        while !Task.isCancelled && statusState != "post" {
+            let soon = request.game.gameDate.timeIntervalSinceNow < 10 * 60
+            await Task.pause(seconds: isLive ? 20 : (soon ? 30 : 300))
             if Task.isCancelled { break }
             await fetch()
         }
@@ -391,7 +405,15 @@ final class GameDetailViewModel: ObservableObject {
         do {
             // Compared and decoded off the main actor; only a payload that
             // actually changed comes back.
-            if let fetched = try await Self.fetchSummary(url: url, unchangedIf: lastSummaryData) {
+            let before = scoreLine
+            let fetched = try await Self.fetchSummary(url: url, unchangedIf: lastSummaryData)
+            if summaryIsUnchecked {
+                summaryIsUnchecked = false
+                derived = Derived()
+                if fetched == nil, scoreLine != before { objectWillChange.send() }
+            }
+            defer { if scoreLine != before { onScoreChange?() } }
+            if let fetched {
                 summary = fetched.summary
                 lastSummaryData = fetched.data
                 GameSummaryStore.shared.store(fetched.summary, data: fetched.data, for: request.game.id)
@@ -548,7 +570,7 @@ final class GameDetailViewModel: ObservableObject {
             logo: team?.anyLogo ?? fallback?.team?.logo,
             color: color,
             colorHex: colorHex,
-            score: competitor?.score ?? fallback?.score ?? "",
+            score: (summaryIsUnchecked ? fallback?.score : nil) ?? competitor?.score ?? fallback?.score ?? "",
             record: competitor?.record?.first?.summary ?? competitor?.record?.first?.displayValue,
             winner: competitor?.winner ?? false
         )
@@ -631,11 +653,13 @@ final class GameDetailViewModel: ObservableObject {
         // Pre-game: the app's own schedule wording ("Today at 7:05 PM")
         // instead of whatever shape this sport's feed uses.
         if statusState == "pre" { return request.game.scheduleAwareDetail }
+        if summaryIsUnchecked { return request.game.status.type.detail }
         return summary?.header?.competitions?.first?.status?.type?.detail ?? request.game.status.type.detail
     }
 
     var statusState: String {
-        summary?.header?.competitions?.first?.status?.type?.state ?? request.game.status.type.state
+        if summaryIsUnchecked { return request.game.status.type.state }
+        return summary?.header?.competitions?.first?.status?.type?.state ?? request.game.status.type.state
     }
 
     var leagueName: String? {

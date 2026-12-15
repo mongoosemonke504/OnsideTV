@@ -18,6 +18,10 @@ final class FieldEventModel: ObservableObject {
     @Published private(set) var tournament: GolfDetailService.Tournament?
     @Published private(set) var loading = false
 
+    /// The scoreboard's newest copy of the event, once there is one newer
+    /// than the copy the card was opened with.
+    @Published private(set) var event: ESPNEvent?
+
     private var loadedEventID: String?
     private var loadingSessions: Set<String> = []
 
@@ -41,6 +45,22 @@ final class FieldEventModel: ObservableObject {
             }
         } else {
             tournament = await GolfDetailService.fetchTournament(eventID: event.id)
+        }
+    }
+
+    func adopt(_ latest: ESPNEvent) {
+        if latest != event { event = latest }
+    }
+
+    /// What moves while the event is on: golf's leaderboard, or the session
+    /// being run. Quietly, keeping what is there if the request fails.
+    func reload(event: ESPNEvent, isRace: Bool) async {
+        if isRace {
+            guard let label = event.currentRaceSession?.label else { return }
+            let detail = await F1DetailService.fetchSessionDetail(eventID: event.id, sessionAbbreviation: label)
+            if !detail.isEmpty { sessionDetail[label] = detail }
+        } else if let fresh = await GolfDetailService.fetchTournament(eventID: event.id) {
+            tournament = fresh
         }
     }
 

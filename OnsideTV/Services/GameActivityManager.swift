@@ -14,7 +14,44 @@ final class GameActivityManager: ObservableObject {
 
     /// Game ids with a running activity — published so bells and menu
     /// labels flip immediately.
-    @Published private(set) var trackedGameIDs: Set<String> = []
+    @Published private(set) var trackedGameIDs: Set<String> = [] {
+        didSet {
+            guard trackedGameIDs != oldValue else { return }
+            progress = progress.filter { trackedGameIDs.contains($0.key) }
+            // After this call returns: the recording manager asks straight
+            // back, and the first change comes from this object's own init.
+            Task { RecordingManager.shared.backgroundNeedChanged() }
+        }
+    }
+
+    /// Where each tracked game has got to, from the last scores to arrive.
+    /// Nothing for one picked up from before a relaunch, until they do.
+    private struct Progress {
+        var state: String
+        var start: Date
+        var shown: GameActivityAttributes.ContentState?
+        var shownAt = Date.distantPast
+        /// Full refreshes in a row that didn't list it.
+        var missing = 0
+    }
+    private var progress: [String: Progress] = [:]
+
+    private func startsWithin(_ lead: TimeInterval, _ gameID: String) -> Bool {
+        guard let known = progress[gameID], known.state == "pre" else { return true }
+        return known.start.timeIntervalSinceNow < lead
+    }
+
+    /// Tracked games worth keeping up with, and worth keeping the app awake
+    /// for: on now, or starting within three hours. One that's tomorrow
+    /// doesn't cost a night of battery.
+    var currentGameIDs: Set<String> {
+        trackedGameIDs.filter { startsWithin(3 * 3600, $0) }
+    }
+
+    /// Something is being played, or is about to be.
+    var hasGameUnderWay: Bool {
+        trackedGameIDs.contains { startsWithin(5 * 60, $0) }
+    }
 
     private var activities: [String: Activity<GameActivityAttributes>] = [:]
 
@@ -81,6 +118,7 @@ final class GameActivityManager: ObservableObject {
         // Optimistic: flip the UI immediately; the request itself waits for
         // the logo fetch below (attributes are immutable once requested).
         trackedGameIDs.insert(game.id)
+        progress[game.id] = Progress(state: game.isLiveNow ? "in" : game.status.type.state, start: game.gameDate)
 
         let home = game.homeCompetitor
         let away = game.awayCompetitor
@@ -116,7 +154,7 @@ final class GameActivityManager: ObservableObject {
             do {
                 let activity = try Activity.request(
                     attributes: attributes,
-                    content: .init(state: self.contentState(for: game), staleDate: nil)
+                    content: .init(state: self.contentState(for: game), staleDate: Self.staleDate(for: game))
                 )
                 self.activities[game.id] = activity
                 self.watchForSystemEnd(activity)
@@ -192,8 +230,10 @@ final class GameActivityManager: ObservableObject {
 
     /// Pushes the latest scores into every running activity. Games that
     /// went final get one last update, stay on the Lock Screen briefly,
-    /// then dismiss; games missing from the pool entirely are ended.
-    func sync(pool: [ESPNEvent]) {
+    /// then dismiss. One missing from three full refreshes running (`complete`)
+    /// is gone from the feed and is ended; missing once is only a feed that
+    /// didn't answer.
+    func sync(pool: [ESPNEvent], complete: Bool) {
         guard !trackedGameIDs.isEmpty else { return }
         var byID: [String: ESPNEvent] = [:]
         for game in pool { byID[game.id] = game }
@@ -201,10 +241,31 @@ final class GameActivityManager: ObservableObject {
         for gameID in trackedGameIDs {
             guard let activity = activities[gameID] else { continue }
             guard let game = byID[gameID] else {
-                stop(gameID)
+                if complete {
+                    let missing = (progress[gameID]?.missing ?? 0) + 1
+                    if missing >= 3 {
+                        stop(gameID)
+                    } else {
+                        var known = progress[gameID] ?? Progress(state: "in", start: .distantPast)
+                        known.missing = missing
+                        progress[gameID] = known
+                    }
+                }
                 continue
             }
             let state = contentState(for: game)
+            let now = Date()
+            var known = progress[gameID] ?? Progress(state: "", start: game.gameDate)
+            known.state = game.isLiveNow ? "in" : game.status.type.state
+            known.start = game.gameDate
+            known.missing = 0
+            // Nothing new on it: only worth sending again to say it's still
+            // current, which is what the stale date does.
+            let unchanged = known.shown == state && now.timeIntervalSince(known.shownAt) < 50
+            if !unchanged { known.shown = state; known.shownAt = now }
+            progress[gameID] = known
+            if unchanged { continue }
+            let staleDate = Self.staleDate(for: game)
             Task {
                 if state.isFinal {
                     await activity.end(
@@ -212,7 +273,7 @@ final class GameActivityManager: ObservableObject {
                         dismissalPolicy: .after(Date().addingTimeInterval(15 * 60))
                     )
                 } else {
-                    await activity.update(.init(state: state, staleDate: nil))
+                    await activity.update(.init(state: state, staleDate: staleDate))
                 }
             }
             if state.isFinal {
@@ -220,6 +281,14 @@ final class GameActivityManager: ObservableObject {
                 trackedGameIDs.remove(gameID)
             }
         }
+        // A game further off than three hours may now be within them.
+        RecordingManager.shared.backgroundNeedChanged()
+    }
+
+    /// After this with no word from the app, the card stops presenting its
+    /// score as current. Only once the game is on: before it, nothing moves.
+    private nonisolated static func staleDate(for game: ESPNEvent) -> Date? {
+        game.isLiveNow ? Date().addingTimeInterval(3 * 60) : nil
     }
 
     /// The top of a field event's leaderboard, already formatted for display.
@@ -288,7 +357,8 @@ final class GameActivityManager: ObservableObject {
             homeScore: game.homeCompetitor?.score ?? "0",
             awayScore: game.awayCompetitor?.score ?? "0",
             statusDetail: game.status.type.detail,
-            isFinal: game.status.type.state == "post",
+            // A race weekend reads "post" after practice, with the race to come.
+            isFinal: game.status.type.state == "post" && !game.isLiveNow,
             onFirst: situation?.onFirst,
             onSecond: situation?.onSecond,
             onThird: situation?.onThird,

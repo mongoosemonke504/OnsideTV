@@ -400,3 +400,15 @@ extension UIScreen {
         return scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
     }
 }
+
+extension Task where Success == Never, Failure == Never {
+    /// Waits by the clock on the wall. A plain `sleep` stands still while the
+    /// app is suspended, so a card reopened after ten minutes away went on
+    /// showing the old score for what was left of its wait.
+    static func pause(seconds: TimeInterval) async {
+        let until = Date().addingTimeInterval(seconds)
+        while !Task.isCancelled, Date() < until {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+}

@@ -113,10 +113,23 @@ class RecordingManager: NSObject, ObservableObject {
     // MARK: - Background keep-alive
 
     private var needsBackgroundRuntime: Bool {
+        // A game on the Lock Screen counts too: only the app can move its
+        // score, and a suspended app can't.
+        hasRecordingWork || !GameActivityManager.shared.currentGameIDs.isEmpty
+    }
+
+    private var hasRecordingWork: Bool {
         let now = Date()
         return recordings.contains {
             $0.status == .recording || ($0.status == .scheduled && $0.endTime > now)
         }
+    }
+
+    /// A game was put on the Lock Screen or taken off it.
+    func backgroundNeedChanged() {
+        updateClock()
+        guard UIApplication.shared.applicationState == .background else { return }
+        if needsBackgroundRuntime { startKeepAliveAudio() } else { stopKeepAliveAudio() }
     }
 
     @objc private func appDidEnterBackground() {
@@ -141,7 +154,12 @@ class RecordingManager: NSObject, ObservableObject {
             // system's Now Playing app (lock-screen media card), and it
             // already holds the process open. The mixable category is only
             // for the recording-with-nothing-playing case.
-            if !PlayerEngine.shared.isPlaying {
+            // For a Live Activity alone, a stream that is paused or buffering
+            // is left its session as well: it, and its PiP window, will want
+            // it back.
+            let playerHasSession = PlayerEngine.shared.isPlaying
+                || (!hasRecordingWork && PlayerEngine.shared.currentURL != nil)
+            if !playerHasSession {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 try AVAudioSession.sharedInstance().setActive(true)
             }

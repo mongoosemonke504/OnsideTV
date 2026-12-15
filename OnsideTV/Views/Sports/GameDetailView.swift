@@ -916,6 +916,9 @@ struct GameDetailContentView: View, Equatable {
     /// tabs and header inside this same card.
     private var isRace: Bool { request.game.isRaceEvent }
     private var isFieldEvent: Bool { request.game.isFieldEvent }
+    /// A field event's newest scoreboard copy, since it has no summary to
+    /// take its running order from.
+    private var fieldGame: ESPNEvent { fieldModel.event ?? request.game }
 
     /// A field event never runs `detail.refreshLoop()` — there's no summary
     /// endpoint to run it against — so `detail.isLoading` stays true forever
@@ -931,7 +934,7 @@ struct GameDetailContentView: View, Equatable {
     private var availableTabs: [GDTab] {
         if isRace {
             var tabs: [GDTab] = [.overview]
-            if request.game.raceSessions.contains(where: { !$0.order.isEmpty && $0.state != "pre" }) {
+            if fieldGame.raceSessions.contains(where: { !$0.order.isEmpty && $0.state != "pre" }) {
                 tabs.append(.results)
             }
             if !fieldModel.feeds.isEmpty { tabs.append(.drivers) }
@@ -1140,6 +1143,9 @@ struct GameDetailContentView: View, Equatable {
             // Racing and golf have no summary endpoint, so the usual refresh
             // loop has nothing to fetch — they load through FieldEventModel.
             guard !isFieldEvent else { return }
+            detail.onScoreChange = { [weak scoreViewModel, id = request.game.id] in
+                Task { await scoreViewModel?.refreshGame(id) }
+            }
             await detail.refreshLoop()
         }
         .task(id: request.id) {
@@ -1149,6 +1155,18 @@ struct GameDetailContentView: View, Equatable {
             if let first = availableTabs.first, scrolledTab != first { scrolledTab = first }
             await fieldModel.load(event: request.game, isRace: isRace, viewModel: viewModel)
             if let first = availableTabs.first, !availableTabs.contains(tab) { scrolledTab = first }
+            // The scoreboard copy is refreshed every half minute; the full
+            // leaderboard is a request of its own, so once a minute.
+            var rounds = 0
+            while !Task.isCancelled {
+                await Task.pause(seconds: 15)
+                if Task.isCancelled { break }
+                fieldModel.adopt(scoreViewModel.latest(request.game))
+                rounds += 1
+                if rounds % 4 == 0, fieldGame.isLiveNow {
+                    await fieldModel.reload(event: fieldGame, isRace: isRace)
+                }
+            }
         }
     }
 
@@ -1222,10 +1240,10 @@ struct GameDetailContentView: View, Equatable {
     /// The collapsed bar for a field event: the series mark, the event name,
     /// and the session or round — no scoreline to shrink down.
     private var fieldCompactHeader: some View {
-        let session = isRace ? request.game.currentRaceSession : nil
+        let session = isRace ? fieldGame.currentRaceSession : nil
         let statusText = session.map { "\(ScoreRow.sessionName($0.label)) · \($0.detail)" }
-            ?? request.game.status.type.detail
-        let live = session.map { $0.state == "in" } ?? (request.game.status.type.state == "in")
+            ?? fieldGame.status.type.detail
+        let live = session.map { $0.state == "in" } ?? (fieldGame.status.type.state == "in")
         return HStack(spacing: 10) {
             CachedAsyncImage(urlString: isRace ? Self.f1Mark : Self.pgaMark,
                              size: nil, contentMode: .fit)
@@ -1450,7 +1468,7 @@ struct GameDetailContentView: View, Equatable {
                 // The circuit reads as part of the weekend, not a tab of its
                 // own — schedule, last result, then the track it's all on.
                 VStack(spacing: 14) {
-                    RaceWeekendPanel(race: request.game, model: fieldModel) { label in
+                    RaceWeekendPanel(race: fieldGame, model: fieldModel) { label in
                         raceSession = label
                         switchTab(to: .results)
                         Task { await fieldModel.loadSession(label, eventID: request.game.id) }
@@ -1465,7 +1483,7 @@ struct GameDetailContentView: View, Equatable {
         case .stats: statsTab
         case .table: tableTab
         case .results:
-            RaceResultsPanel(race: request.game, model: fieldModel, selectedSession: $raceSession) { label in
+            RaceResultsPanel(race: fieldGame, model: fieldModel, selectedSession: $raceSession) { label in
                 Task { await fieldModel.loadSession(label, eventID: request.game.id) }
             }
         case .drivers:
@@ -1480,7 +1498,7 @@ struct GameDetailContentView: View, Equatable {
         case .leaderboard:
             GolfLeaderboardPanel(model: fieldModel, highlightPlayer: request.highlightPlayer)
         case .course: GolfCoursePanel(model: fieldModel)
-        case .info: GolfInfoPanel(model: fieldModel, event: request.game)
+        case .info: GolfInfoPanel(model: fieldModel, event: fieldGame)
         }
     }
 
@@ -1608,10 +1626,10 @@ struct GameDetailContentView: View, Equatable {
     /// event, where it's being held, and the session/round with its clock —
     /// what a scoreline says for a fixture.
     private var fieldHeaderCard: some View {
-        let session = isRace ? request.game.currentRaceSession : nil
+        let session = isRace ? fieldGame.currentRaceSession : nil
         let statusText = session.map { "\(ScoreRow.sessionName($0.label)) · \($0.detail)" }
-            ?? request.game.status.type.detail
-        let live = session.map { $0.state == "in" } ?? (request.game.status.type.state == "in")
+            ?? fieldGame.status.type.detail
+        let live = session.map { $0.state == "in" } ?? (fieldGame.status.type.state == "in")
         return VStack(spacing: 10) {
             Text((isRace ? "Formula 1" : "PGA Tour").uppercased())
                 .font(.system(size: 12, weight: .black))

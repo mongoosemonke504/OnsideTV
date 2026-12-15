@@ -646,6 +646,14 @@ private func liveClock(context: ActivityViewContext<GameActivityAttributes>, siz
             .font(.system(size: size - 1, weight: .bold))
             .kerning(1)
             .foregroundStyle(.white.opacity(0.6))
+    } else if context.isStale {
+        // Nothing from the app for three minutes (it was closed, or there's
+        // no connection). Saying so beats an old score that looks live.
+        Label("Tap to update", systemImage: "arrow.clockwise")
+            .font(.system(size: size - 1, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.6))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     } else {
         HStack(spacing: 5) {
             Circle().fill(Color.red).frame(width: 5, height: 5)

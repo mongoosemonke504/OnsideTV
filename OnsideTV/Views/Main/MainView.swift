@@ -2122,6 +2122,18 @@ struct StandardLayout: SwiftUI.View {
                         cachedFavTeams = scoreViewModel.resolvedFavoriteTeams()
                         cachedFavLeagues = scoreViewModel.resolvedFavoriteLeagues()
                     }
+                    // Scores and clocks, which move without the set of live
+                    // games changing. Only what shows a score: the rest of the
+                    // work above stays on the key that changes less.
+                    .task(id: scoreViewModel.liveScoresKey) {
+                        cachedHomeLiveGames = scoreViewModel.allLiveGames
+                        favHeader = computeFavoriteHeader()
+                        for index in cachedDisplayedFeatured.indices {
+                            guard let game = cachedDisplayedFeatured[index].game else { continue }
+                            let latest = scoreViewModel.latest(game)
+                            if latest != game { cachedDisplayedFeatured[index].game = latest }
+                        }
+                    }
                     // Adding or removing a favourite has to show up immediately,
                     // not on the next score refresh.
                     .task(id: "\(scoreViewModel.favoriteTeamIDs.count)-\(scoreViewModel.favoriteLeagueKeys.count)") {

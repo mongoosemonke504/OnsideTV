@@ -262,7 +262,10 @@ struct LeagueDetailPage: View {
 
     @State private var tab: Tab = .table
     @State private var standings: [LeagueDetailService.StandingsGroup] = []
-    @State private var schedule: [ESPNEvent] = []
+    @State private var fetchedSchedule: [ESPNEvent] = []
+    /// The fixtures as fetched, with the scoreboard's newer copy of any game
+    /// it has: this page fetches once, the scoreboard keeps going.
+    private var schedule: [ESPNEvent] { scoreViewModel.latest(fetchedSchedule) }
     @State private var loading = true
     /// Season calendar + championships, for the series sports only.
     @State private var calendar: [SeriesCalendarService.Entry] = []
@@ -383,7 +386,7 @@ struct LeagueDetailPage: View {
             async let s = LeagueDetailService.fetchStandings(sport: sport, leagueLabel: leagueLabel)
             async let f = LeagueDetailService.fetchSchedule(sport: sport, leagueLabel: leagueLabel)
             standings = await s
-            schedule = await f
+            fetchedSchedule = await f
 
             if isSeries {
                 // The season calendar, plus the championships F1 keeps. Golf

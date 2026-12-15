@@ -621,7 +621,7 @@ struct LeagueGamesSheet: View {
         return pool.filter { seen.insert($0.id).inserted }
     }
 
-    private var games: [ESPNEvent] { schedule.isEmpty ? sessionGames : schedule }
+    private var games: [ESPNEvent] { schedule.isEmpty ? sessionGames : scoreViewModel.latest(schedule) }
 
     private var liveGames: [ESPNEvent] { games.filter { $0.status.type.state == "in" } }
     private var upcomingGames: [ESPNEvent] {
