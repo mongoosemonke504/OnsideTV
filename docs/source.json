@@ -21,6 +21,14 @@
       ],
       "versions": [
         {
+          "version": "3.2.1",
+          "date": "2026-12-16T04:49:53Z",
+          "size": 53628329,
+          "minOSVersion": "26.0",
+          "downloadURL": "https://github.com/mongoosemonke504/OnsideTV/releases/download/V3.2.1/OnsideTV_V3.2.1.ipa",
+          "localizedDescription": "Faster live scores, Live Activities that keep updating with the phone locked, team and fighter comparisons before a game, and recordings you can skip through past an ad break. It asks for location only to keep Lock Screen scores updating. Your location is never saved or sent."
+        },
+        {
           "version": "3.1.1",
           "date": "2026-11-27T05:04:05Z",
           "size": 53550760,
@@ -49,7 +57,9 @@
         "entitlements": [
           "com.apple.security.application-groups"
         ],
-        "privacy": {}
+        "privacy": {
+          "NSLocationWhenInUseUsageDescription": "Lets live scores keep updating on your Lock Screen while a game you follow is on. Your location is never saved or shared."
+        }
       }
     }
   ],
