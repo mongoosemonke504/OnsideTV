@@ -80,7 +80,9 @@ struct SearchView: View {
              categories = "Categories", teams = "Teams", recordings = "Recordings"
     }
 
-    @State private var scope: Scope = .all
+    /// The page the pager is on. Optional because `scrollPosition` is.
+    @State private var scrolledScope: Scope? = .all
+    private var scope: Scope { scrolledScope ?? .all }
 
     /// Live scroll depth of the ACTIVE page, driving the header slide. A LEAF,
     /// so a scroll frame moves the header and re-renders nothing else. Same
@@ -118,9 +120,9 @@ struct SearchView: View {
     ///
     /// The header sits `safeTop` below the top of the display, and content
     /// belongs `headerHeight` + clearance below that. But the two kinds of
-    /// page start from different places: the scoped pages live inside the
-    /// pager, whose per-page controller re-applies the window's safe area as
-    /// a content inset, while the browse page is a bare scroll view that
+    /// page can start from different places: the scoped pages live inside
+    /// the pager, which may hand them the window's safe area as a content
+    /// inset, while the browse page is a bare scroll view that
     /// ignores the safe area and gets no inset at all. Padded identically,
     /// the browse page's content landed a whole chrome row too high — the
     /// title over the Recently Watched header. Subtracting each page's own
@@ -220,12 +222,12 @@ struct SearchView: View {
     }
 
     /// Switches the active scope. The pager animates the page move itself, so
-    /// this is only a selection change — no slide direction to derive, and no
-    /// separate swipe path, since the chips and the swipe now drive the same
-    /// `TabView` selection. Silent: no chip row in the app buzzes.
+    /// this is only a position change — no slide direction to derive, and no
+    /// separate swipe path, since the chips and the swipe drive the same
+    /// scroll position. Silent: no chip row in the app buzzes.
     private func setScope(_ target: Scope) {
         guard target != scope else { return }
-        withAnimation(.easeInOut(duration: 0.25)) { scope = target }
+        withAnimation(.easeInOut(duration: 0.25)) { scrolledScope = target }
     }
 
     private var nameMatches: [StreamChannel] { viewModel.filteredNameChannels }
@@ -250,9 +252,13 @@ struct SearchView: View {
     /// treatment the Sports and Favorites hubs got and for the same reason:
     /// with one scroll and the list swapped in by identity, only one scope
     /// ever exists, so a swipe cannot show you the one you are swiping
-    /// towards. `TabView(.page)` is UIPageViewController underneath — genuine
-    /// interactive paging, both pages tracking the finger, each keeping its
-    /// own scroll position.
+    /// towards. Each page tracks the finger and keeps its own scroll position.
+    ///
+    /// A paging scroll view, the one the game card's tabs use, rather than the
+    /// hubs' `TabView(.page)`. That one drops its slide and jumps to the new
+    /// page if the pages are redrawn while it moves, and here they are: every
+    /// scope is a list of results, redrawn when the scope or the results
+    /// change. This only moves a scroll offset, which a redraw doesn't touch.
     ///
     /// All six are always built, as Favorites' pages are: a tap then only has
     /// to slide, and never builds a page on the way. The rows inside are lazy,
@@ -379,13 +385,17 @@ struct SearchView: View {
                     browsePage
                         .ignoresSafeArea(.container, edges: .top)
                 } else {
-                    TabView(selection: $scope) {
-                        ForEach(Scope.allCases, id: \.self) { s in
-                            scopePage(for: s)
-                                .tag(s)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(Scope.allCases, id: \.self) { s in
+                                scopePage(for: s)
+                                    .containerRelativeFrame(.horizontal)
+                            }
                         }
+                        .scrollTargetLayout()
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $scrolledScope)
                     // The pages reach the top of the display so their content
                     // passes behind the chrome row and status bar — otherwise
                     // there is nothing up there for the wash to sit over.
