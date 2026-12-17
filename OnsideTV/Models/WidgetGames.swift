@@ -26,6 +26,9 @@ nonisolated struct WidgetGames: Codable, Equatable, Sendable {
         var id: String
         var name: String
         var logoFile: String?
+        /// "soccer/eng.1": where ESPN keeps its league table.
+        var standingsPath: String?
+        var colorHex: String?
     }
 
     struct Game: Codable, Equatable, Identifiable, Sendable {

@@ -16,6 +16,8 @@ struct NebuloWidgetBundle: WidgetBundle {
         ChannelsWidget()
         AllGamesActivityWidget()
         LastChannelControl()
+        BigScoreWidget()
+        StandingsWidget()
     }
 }
 

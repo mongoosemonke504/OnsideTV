@@ -93,7 +93,9 @@ final class WidgetFeed {
         var teams = scores.resolvedFavoriteTeams().map { hit in
             WidgetGames.Team(id: ScoreViewModel.teamKey(sport: hit.sport, teamID: hit.team.id),
                              name: hit.team.displayName ?? hit.team.shortDisplayName ?? hit.team.abbreviation ?? "Team",
-                             logoFile: logo(hit.team.logo))
+                             logoFile: logo(hit.team.logo),
+                             standingsPath: TeamDetailService.apiPath(sport: hit.sport, leagueLabel: hit.leagueLabel),
+                             colorHex: hit.team.color)
         }
         // Their names aren't known until the teams have loaded.
         if teams.isEmpty, !favorites.isEmpty { teams = saved.teams ?? [] }
