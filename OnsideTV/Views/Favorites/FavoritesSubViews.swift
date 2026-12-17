@@ -907,6 +907,12 @@ struct TeamGameRow: View {
     /// regular league play.
     var roundLabel: String? = nil
 
+    init(game: ESPNEvent, dateFormatter: DateFormatter, roundLabel: String? = nil) {
+        self.game = HiddenScores.shared.shown(game)
+        self.dateFormatter = dateFormatter
+        self.roundLabel = roundLabel
+    }
+
     private var stateLabel: String {
         switch game.status.type.state {
         case "in": return "LIVE"
@@ -1121,6 +1127,8 @@ struct TeamGameRow: View {
 /// Compact matchup card used in the knockout bracket columns.
 struct BracketMatchCard: View {
     let game: ESPNEvent
+
+    init(game: ESPNEvent) { self.game = HiddenScores.shared.shown(game) }
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "MMM d · h:mm a"; return f

@@ -1681,7 +1681,7 @@ struct StandardLayout: SwiftUI.View {
         var todayResult: (title: String, subtitle: String)? = nil
 
         for id in ids {
-            guard let game = scoreViewModel.liveOrNextGame(forTeamID: id) else { continue }
+            guard let game = scoreViewModel.liveOrNextGame(forTeamID: id).map(HiddenScores.shared.shown) else { continue }
             let isHome = game.homeCompetitor?.team?.id == id
             let mine = isHome ? game.homeCompetitor : game.awayCompetitor
             let opp  = isHome ? game.awayCompetitor : game.homeCompetitor
@@ -2155,6 +2155,9 @@ struct StandardLayout: SwiftUI.View {
                         favHeader = computeFavoriteHeader()
                     }
                     .task(id: scoreViewModel.favoriteTeamIDs) {
+                        favHeader = computeFavoriteHeader()
+                    }
+                    .task(id: scoreViewModel.hiddenScoreGameIDs) {
                         favHeader = computeFavoriteHeader()
                     }
                     // Read the scroll offset directly instead of routing it
@@ -3423,6 +3426,14 @@ struct MatchupHeroContent: View {
     /// Flipped once both crests have been sampled — see `teamColor`.
     @State private var crestsSampled = false
 
+    init(game: ESPNEvent, footerIcon: String? = nil, footerText: String? = nil, height: CGFloat, cornerRadius: CGFloat) {
+        self.game = HiddenScores.shared.shown(game)
+        self.footerIcon = footerIcon
+        self.footerText = footerText
+        self.height = height
+        self.cornerRadius = cornerRadius
+    }
+
     /// The club's colour for its wash — pushed lighter or darker when its own
     /// crest would vanish on it. See `LogoGlow.field`.
     private func teamColor(_ c: ESPNCompetitor?) -> Color {
@@ -3963,6 +3974,11 @@ struct LiveGameCard: View {
 struct LiveEventCard: View {
     let game: ESPNEvent
     let accentColor: Color
+
+    init(game: ESPNEvent, accentColor: Color) {
+        self.game = HiddenScores.shared.shown(game)
+        self.accentColor = accentColor
+    }
 
     var body: some View {
         if game.isRaceEvent {
@@ -4888,6 +4904,14 @@ struct NuvioHeroContent: View {
     let categoryName: String?
     var game: ESPNEvent? = nil
     let onPlay: () -> Void
+
+    init(channel: StreamChannel, program: EPGProgram?, categoryName: String?, game: ESPNEvent? = nil, onPlay: @escaping () -> Void) {
+        self.channel = channel
+        self.program = program
+        self.categoryName = categoryName
+        self.game = game.map(HiddenScores.shared.shown)
+        self.onPlay = onPlay
+    }
 
     private var hasMatchup: Bool {
         game?.homeCompetitor?.team?.logo != nil && game?.awayCompetitor?.team?.logo != nil

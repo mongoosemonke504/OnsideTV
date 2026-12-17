@@ -1711,7 +1711,7 @@ struct LiveStatusBadge: View {
     let channel: StreamChannel
     @ObservedObject var scoreViewModel: ScoreViewModel
     var body: some View {
-        let match = scoreViewModel.liveGame(for: channel, currentEPGTitle: nil)
+        let match = scoreViewModel.liveGame(for: channel, currentEPGTitle: nil).map(HiddenScores.shared.shown)
         HStack(spacing: 8) {
             LiveDot()
             if let m = match {

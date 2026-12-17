@@ -422,7 +422,7 @@ struct DriverDetailPage: View {
     /// driver's placing in the last session that has a result.
     private func weekendCard(_ race: ESPNEvent) -> some View {
         let session = race.currentRaceSession
-        let finished = race.latestFinishedRaceSession
+        let finished = HiddenScores.shared.shown(race).latestFinishedRaceSession
         // Named apart from `placing(in:)` — a local of the same name shadows
         // the method and the closure stops type-checking.
         let placingText: String? = finished.flatMap { placing(in: $0) }

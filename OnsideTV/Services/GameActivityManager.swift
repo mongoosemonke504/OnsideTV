@@ -381,7 +381,8 @@ final class GameActivityManager: ObservableObject {
         return game.isRaceEvent ? "racing" : "golf"
     }
 
-    private func contentState(for game: ESPNEvent) -> GameActivityAttributes.ContentState {
+    private func contentState(for original: ESPNEvent) -> GameActivityAttributes.ContentState {
+        let game = HiddenScores.shared.shown(original)
         let situation = game.allCompetitions.first?.situation
         // Football: "3rd & 4 · DAL 35" reads better with possession spot.
         var situationText = situation?.shortDownDistanceText ?? situation?.downDistanceText

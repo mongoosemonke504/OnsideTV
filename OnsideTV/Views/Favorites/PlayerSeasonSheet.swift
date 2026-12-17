@@ -193,9 +193,10 @@ struct PlayerSeasonSheet: View {
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Text("\(game.result) \(game.score)")
+                        let isHidden = HiddenScores.shared.hides(game.id)
+                        Text(isHidden ? "Hidden" : "\(game.result) \(game.score)")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(resultColor(game.result))
+                            .foregroundStyle(isHidden ? Color.white.opacity(0.5) : resultColor(game.result))
                             .monospacedDigit()
                         RatingBadge(rating: game.rating, compact: true)
                     }

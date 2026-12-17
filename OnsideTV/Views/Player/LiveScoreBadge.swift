@@ -5,6 +5,8 @@ import SwiftUI
 struct LiveScoreBadge: View {
     let game: ESPNEvent
 
+    init(game: ESPNEvent) { self.game = HiddenScores.shared.shown(game) }
+
     var body: some View {
         HStack(spacing: 8) {
             // Pulsing red LIVE pill

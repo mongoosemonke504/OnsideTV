@@ -1617,7 +1617,15 @@ struct ManualSelectionSheet: View {
 }
 
 struct ScoreRow: View {
-    let game: ESPNEvent; let sport: SportType; var isScoreHidden: Bool = false; var isReminderSet: Bool = false
+    let game: ESPNEvent; let sport: SportType; let isScoreHidden: Bool; let isReminderSet: Bool
+
+    init(game: ESPNEvent, sport: SportType, isScoreHidden: Bool = false, isReminderSet: Bool = false) {
+        self.game = HiddenScores.shared.shown(game)
+        self.sport = sport
+        self.isScoreHidden = isScoreHidden
+        self.isReminderSet = isReminderSet
+    }
+
     /// Flipped once both crests have been sampled — see `teamColor`.
     @State private var crestsSampled = false
     var body: some View { 
@@ -1774,6 +1782,9 @@ struct ScoreRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if isScoreHidden && game.status.type.state != "pre" {
+                    Text("?").font(.system(size: 16, weight: .semibold, design: .rounded))
+                }
                 if game.status.type.state != "pre" && !sets.isEmpty {
                     HStack(spacing: 12) {
                         ForEach(sets.indices, id: \.self) { i in
@@ -1978,7 +1989,7 @@ struct TeamColumn: View {
     var body: some View { 
         let name = competitor.team?.shortDisplayName ?? competitor.team?.abbreviation ?? competitor.athlete?.shortName ?? competitor.athlete?.displayName ?? competitor.roster?.shortDisplayName ?? "Unknown"
         let logo = competitor.team?.logo ?? competitor.athlete?.flag?.href ?? competitor.athlete?.headshot ?? competitor.roster?.athletes?.first?.flag?.href ?? ""
-        let score = isScoreHidden ? "?" : (gameState == "pre" ? "" : (competitor.score ?? "0"))
+        let score = gameState == "pre" ? "" : (isScoreHidden ? "?" : (competitor.score ?? "0"))
         
         return HStack(spacing: 8) { if align == .trailing { teamInfoStack(n: name, l: logo); scoreText(s: score) } else { scoreText(s: score); teamInfoStack(n: name, l: logo) } } 
     }

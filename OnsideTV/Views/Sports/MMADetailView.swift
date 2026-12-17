@@ -317,7 +317,9 @@ struct MMADetailContentView: View {
                 VStack(spacing: 14) {
                     headerCard
                     watchButton
-                    if detail.isLoading && detail.fights.isEmpty {
+                    if HiddenScores.shared.hides(request.game.id) && detail.statusState != "pre" {
+                        HiddenScorePanel(gameID: request.game.id)
+                    } else if detail.isLoading && detail.fights.isEmpty {
                         CustomSpinner(color: .white, lineWidth: 4, size: 36)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 60)

@@ -16,7 +16,9 @@ class ScoreViewModel: ObservableObject {
     @Published var errorMessage: String? = nil
     
     @Published var pinnedGameIDs: Set<String> = []
-    @Published var hiddenScoreGameIDs: Set<String> = []
+    @Published var hiddenScoreGameIDs: Set<String> = [] {
+        didSet { HiddenScores.shared.ids = hiddenScoreGameIDs }
+    }
     @Published var reminderGameIDs: Set<String> = []
     @Published var allPinnedGames: [ESPNEvent] = []
     @Published var sportTabOrder: [SportType] = []
@@ -596,6 +598,8 @@ class ScoreViewModel: ObservableObject {
         ChannelViewModel.shared.triggerSelectionHaptic()
         if hiddenScoreGameIDs.contains(id) { hiddenScoreGameIDs.remove(id) } else { hiddenScoreGameIDs.insert(id) }
         saveToCache()
+        // The Lock Screen card follows at once.
+        syncLiveActivities(complete: false)
     }
     
     func toggleReminder(_ game: ESPNEvent) {

@@ -1003,7 +1003,7 @@ struct FavoriteTeamRow: View {
     /// that has a result. Matches on name, since the favourite carries a
     /// catalog id and the scoreboard identifies drivers by athlete.
     private func driverPlacing(in race: ESPNEvent) -> String? {
-        guard let session = race.latestFinishedRaceSession else { return nil }
+        guard let session = HiddenScores.shared.shown(race).latestFinishedRaceSession else { return nil }
         let wanted = (team.displayName ?? team.shortDisplayName ?? "")
             .folding(options: .diacriticInsensitive, locale: nil).lowercased()
         guard !wanted.isEmpty else { return nil }
@@ -1022,7 +1022,7 @@ struct FavoriteTeamRow: View {
     /// straight out of the event already in memory — no extra request.
     @ViewBuilder private var golfStatusLines: some View {
         if let tournament = liveGame {
-            let entry = (tournament.allCompetitions.first?.competitors ?? [])
+            let entry = (HiddenScores.shared.shown(tournament).allCompetitions.first?.competitors ?? [])
                 .first { $0.id == team.id }
             VStack(alignment: .leading, spacing: 3) {
                 Text(tournament.shortName)

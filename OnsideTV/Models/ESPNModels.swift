@@ -8,7 +8,7 @@ struct ESPNEvent: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let shortName: String
     let status: ESPNStatus
-    let competitions: [ESPNCompetition]
+    var competitions: [ESPNCompetition]
     let date: String
     let groupings: [ESPNGrouping]?
     /// Tournament round / season phase, e.g. "group-stage", "round-of-16",
@@ -302,9 +302,9 @@ struct ESPNStatusType: Codable, Hashable, Sendable {
     var completed: Bool? = nil
 }
 struct ESPNCompetition: Codable, Hashable, Sendable {
-    let competitors: [ESPNCompetitor]?
+    var competitors: [ESPNCompetitor]?
     let broadcasts: [ESPNBroadcast]?
-    let leaders: [ESPNLeader]?
+    var leaders: [ESPNLeader]?
     /// The scoreboard feed repeats the event's status here; the team-schedule
     /// feed puts it ONLY here. See `ESPNEvent.init(from:)`.
     var status: ESPNStatus? = nil

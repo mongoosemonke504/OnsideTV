@@ -931,6 +931,12 @@ struct GameDetailContentView: View, Equatable {
         return detail.isLoading && detail.summary == nil
     }
 
+    private var isScoreHidden: Bool {
+        HiddenScores.shared.hides(request.game.id)
+            && (isRace || (isFieldEvent ? fieldGame.status.type.state : detail.statusState) != "pre")
+    }
+    private func score(_ side: GDTeamSide) -> String { isScoreHidden ? "?" : side.score }
+
     private var availableTabs: [GDTab] {
         if isRace {
             var tabs: [GDTab] = [.overview]
@@ -992,7 +998,9 @@ struct GameDetailContentView: View, Equatable {
 
                     watchButton
 
-                    if showsLoadingSpinner {
+                    if isScoreHidden {
+                        HiddenScorePanel(gameID: request.game.id)
+                    } else if showsLoadingSpinner {
                         CustomSpinner(color: .white, lineWidth: 4, size: 36)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 60)
@@ -1274,7 +1282,7 @@ struct GameDetailContentView: View, Equatable {
                 CachedAsyncImage(urlString: detail.awaySide.logo ?? "", size: CGSize(width: 34, height: 34))
                     .frame(width: 34, height: 34)
                 if detail.statusState != "pre" {
-                    Text(detail.awaySide.score)
+                    Text(score(detail.awaySide))
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                 }
                 Spacer()
@@ -1285,7 +1293,7 @@ struct GameDetailContentView: View, Equatable {
                             .foregroundStyle(detail.statusState == "in" ? .red : .primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
-                        if detail.statusState == "in", let situation = detail.baseballSituation {
+                        if detail.statusState == "in", !isScoreHidden, let situation = detail.baseballSituation {
                             BasesDiamondView(
                                 onFirst: situation.onFirst,
                                 onSecond: situation.onSecond,
@@ -1304,7 +1312,7 @@ struct GameDetailContentView: View, Equatable {
                 }
                 Spacer()
                 if detail.statusState != "pre" {
-                    Text(detail.homeSide.score)
+                    Text(score(detail.homeSide))
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                 }
                 CachedAsyncImage(urlString: detail.homeSide.logo ?? "", size: CGSize(width: 34, height: 34))
@@ -1691,7 +1699,7 @@ struct GameDetailContentView: View, Equatable {
                     } else {
                         // One Text so a big basketball score scales down as
                         // a unit instead of wrapping "29" onto two lines.
-                        Text("\(detail.awaySide.score) \(Text("–").foregroundStyle(.secondary)) \(detail.homeSide.score)")
+                        Text("\(score(detail.awaySide)) \(Text("–").foregroundStyle(.secondary)) \(score(detail.homeSide))")
                             .font(.system(size: 34, weight: .bold, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)

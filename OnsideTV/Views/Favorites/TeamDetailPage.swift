@@ -999,7 +999,7 @@ struct TeamDetailPage: View {
 
                     VStack(spacing: 0) {
                         if live {
-                            Text("\(game.awayCompetitor?.score ?? "0")–\(game.homeCompetitor?.score ?? "0")")
+                            Text(HiddenScores.shared.hides(game.id) ? "?–?" : "\(game.awayCompetitor?.score ?? "0")–\(game.homeCompetitor?.score ?? "0")")
                                 .font(.system(size: 17, weight: .heavy, design: .rounded))
                                 .foregroundStyle(.white)
                                 .monospacedDigit()
@@ -1044,7 +1044,9 @@ struct TeamDetailPage: View {
                 let them = game.allCompetitions.first?.competitors?.first { $0.team?.id != team.id }
                 let ourScore = Int(us?.score ?? "") ?? 0
                 let theirScore = Int(them?.score ?? "") ?? 0
-                let tint: Color = ourScore > theirScore ? Color.green.opacity(0.85)
+                let isHidden = HiddenScores.shared.hides(game.id)
+                let tint: Color = isHidden ? Color.white.opacity(0.22)
+                    : ourScore > theirScore ? Color.green.opacity(0.85)
                     : ourScore < theirScore ? Color.red.opacity(0.85)
                     : Color.white.opacity(0.22)
 
@@ -1058,7 +1060,7 @@ struct TeamDetailPage: View {
                         // "134 - 136" onto two lines inside the chip. One line
                         // always, shrinking to fit, and the chip fills its column
                         // so all five stay the same width.
-                        Text("\(ourScore)-\(theirScore)")
+                        Text(isHidden ? "?" : "\(ourScore)-\(theirScore)")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
                             .monospacedDigit()

@@ -191,6 +191,8 @@ struct TennisDetailContentView: View {
     }
 
     private var isLive: Bool { detail.game.status.type.state == "in" }
+    private var isScoreHidden: Bool { HiddenScores.shared.hides(request.game.id) && detail.game.status.type.state != "pre" }
+    private func score(_ side: ESPNCompetitor?) -> String { isScoreHidden ? "?" : side?.score ?? "0" }
 
     var body: some View {
         ZStack {
@@ -200,10 +202,12 @@ struct TennisDetailContentView: View {
                 VStack(spacing: 14) {
                     headerCard
                     watchButton
-                    if detail.game.status.type.state != "pre" {
+                    if isScoreHidden {
+                        HiddenScorePanel(gameID: request.game.id)
+                    } else if detail.game.status.type.state != "pre" {
                         lineScoreSection
                     }
-                    if let note = detail.resultNote, !note.isEmpty {
+                    if !isScoreHidden, let note = detail.resultNote, !note.isEmpty {
                         resultSection(note)
                     }
                     if detail.homeBio != nil || detail.awayBio != nil {
@@ -248,7 +252,7 @@ struct TennisDetailContentView: View {
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                 Spacer()
             } else {
-                Text(detail.awaySide?.score ?? "0")
+                Text(score(detail.awaySide))
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                 Spacer()
                 Text(detail.game.scheduleAwareDetail)
@@ -257,7 +261,7 @@ struct TennisDetailContentView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer()
-                Text(detail.homeSide?.score ?? "0")
+                Text(score(detail.homeSide))
                     .font(.system(size: 20, weight: .bold, design: .rounded))
             }
             CachedAsyncImage(urlString: detail.homeSide?.athlete?.flag?.href ?? (detail.homeSide?.roster?.athletes?.first?.flag?.href ?? ""), size: CGSize(width: 26, height: 26))
@@ -306,7 +310,7 @@ struct TennisDetailContentView: View {
                         Text(startTimeText)
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                     } else {
-                        Text("\(detail.awaySide?.score ?? "0") \(Text("–").foregroundStyle(.secondary)) \(detail.homeSide?.score ?? "0")")
+                        Text("\(score(detail.awaySide)) \(Text("–").foregroundStyle(.secondary)) \(score(detail.homeSide))")
                             .font(.system(size: 34, weight: .bold, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
