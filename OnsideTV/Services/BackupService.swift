@@ -127,6 +127,9 @@ enum BackupService {
             if let value = settings[key] { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
         }
 
+        // The backup brings its own favourites.
+        defaults.removeObject(forKey: TeamSetupView.neededKey)
+
         // The settings before the accounts: changing the accounts starts the
         // channel load, which applies the renames and hidden flags as it goes.
         ScoreViewModel.shared.reloadSavedSettings()

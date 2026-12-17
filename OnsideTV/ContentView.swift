@@ -20,10 +20,15 @@ struct ContentView: View {
     // body — and with it a re-diff of the entire app.
     let viewModel: ChannelViewModel
     let scoreViewModel: ScoreViewModel
+    @AppStorage(TeamSetupView.neededKey) private var needsTeamSetup = false
 
     var body: some View {
         Group {
-            if accountManager.isLoggedIn {
+            if accountManager.isLoggedIn && needsTeamSetup {
+                TeamSetupView(scoreViewModel: scoreViewModel) {
+                    withAnimation(.easeInOut(duration: 0.4)) { needsTeamSetup = false }
+                }
+            } else if accountManager.isLoggedIn {
                 MainView(viewModel: viewModel, scoreViewModel: scoreViewModel)
             } else {
                 LoginView()
