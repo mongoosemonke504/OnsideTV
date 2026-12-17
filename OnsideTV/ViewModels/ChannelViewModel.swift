@@ -42,6 +42,9 @@ class ChannelViewModel: ObservableObject {
     @Published var showRenameAlert = false
     @Published var renameInput = ""
     @Published var channelToAutoPlay: StreamChannel? = nil
+    /// A channel tapped on the Home Screen widget, for the main screen to play.
+    @Published var channelFromOutside: StreamChannel? = nil
+    private var outsideRequest: Task<Void, Never>?
     @Published var multiViewSlots: [StreamChannel?] = [nil, nil, nil, nil]
     @Published var triggerMultiView = false
     @Published var multiViewModeActive = false
@@ -3476,6 +3479,26 @@ class ChannelViewModel: ObservableObject {
     private func stopSmoothingTimer() {
         smoothingTimer?.cancel()
         smoothingTimer = nil
+    }
+
+    /// A tap on the Channels widget. From a cold start the channels have to
+    /// load first.
+    func openChannelFromOutside(id: Int) {
+        outsideRequest?.cancel()
+        outsideRequest = Task {
+            for _ in 0..<120 {
+                if !isLoading, let channel = channels.first(where: { $0.id == id }) {
+                    // Closes whatever is over the main screen.
+                    NotificationCenter.default.post(name: .nebuloDeepLinkWillPresent, object: nil)
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Task.isCancelled else { return }
+                    channelFromOutside = channel
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+            }
+        }
     }
 
     func orderedFavoriteChannels() -> [StreamChannel] {

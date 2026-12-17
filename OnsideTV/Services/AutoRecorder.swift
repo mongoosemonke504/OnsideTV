@@ -107,6 +107,11 @@ final class AutoRecorder: ObservableObject {
         lastPass = .distantPast
     }
 
+    func unskip(_ gameID: String) {
+        defaults.set(skipped.filter { $0 != gameID }, forKey: Self.skippedKey)
+        changed()
+    }
+
     // MARK: - Scheduling
 
     /// Called whenever scores arrive, which is every few seconds with the app

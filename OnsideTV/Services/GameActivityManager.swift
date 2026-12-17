@@ -192,7 +192,7 @@ final class GameActivityManager: ObservableObject {
     /// into the shared app-group container so the widget process can show
     /// it. Returns the stored filename, or nil (widget falls back to the
     /// team-color monogram).
-    private nonisolated static func stageLogo(urlString: String?, key: String) async -> String? {
+    nonisolated static func stageLogo(urlString: String?, key: String) async -> String? {
         guard let urlString, let url = URL(string: urlString),
               let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: GameActivityAttributes.appGroupID)
@@ -339,7 +339,7 @@ final class GameActivityManager: ObservableObject {
     /// as "player vs player" picks two entrants arbitrarily and says nothing
     /// about the event. Racing reads its order from the session being run;
     /// golf from the leaderboard itself.
-    private static func leaderboardEntries(for game: ESPNEvent,
+    static func leaderboardEntries(for game: ESPNEvent,
                                           limit: Int = 3) -> [GameActivityAttributes.LeaderboardEntry]? {
         guard game.isFieldEvent else { return nil }
 

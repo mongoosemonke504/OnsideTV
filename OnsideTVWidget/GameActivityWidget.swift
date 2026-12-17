@@ -11,6 +11,9 @@ import ActivityKit
 struct NebuloWidgetBundle: WidgetBundle {
     var body: some Widget {
         GameActivityWidget()
+        MyGamesWidget()
+        MyTeamWidget()
+        ChannelsWidget()
     }
 }
 

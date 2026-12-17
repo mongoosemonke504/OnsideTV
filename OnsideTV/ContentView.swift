@@ -38,7 +38,12 @@ struct ContentView: View {
         // Live Activity tap: nebulo://game/<id> → the game's detail page.
         // Presented from the root so it opens over whatever screen is up.
         .onOpenURL { url in
-            guard url.scheme == "nebulo", url.host == "game" else { return }
+            guard url.scheme == "nebulo" else { return }
+            if url.host == "channel", let id = Int(url.lastPathComponent) {
+                viewModel.openChannelFromOutside(id: id)
+                return
+            }
+            guard url.host == "game" else { return }
             let id = url.lastPathComponent
             guard !id.isEmpty, id != "/" else { return }
             scoreViewModel.openGameFromOutside(id: id)

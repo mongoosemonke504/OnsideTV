@@ -132,8 +132,16 @@ class ScoreViewModel: ObservableObject {
         if let hit = findGame(id: id) {
             pendingDeepLinkGameID = nil
             deepLinkRequest = makeDetailRequest(for: hit.game, sport: hit.sport)
+        } else if let hit = WidgetFeed.shared.scheduledGame(id: id) {
+            pendingDeepLinkGameID = nil
+            deepLinkRequest = makeDetailRequest(for: hit.game, sport: hit.sport)
         } else {
             pendingDeepLinkGameID = id
+            // Or it could open by itself days later, when the game is listed.
+            Task {
+                try? await Task.sleep(for: .seconds(30))
+                if pendingDeepLinkGameID == id { pendingDeepLinkGameID = nil }
+            }
         }
     }
 
@@ -620,11 +628,13 @@ class ScoreViewModel: ObservableObject {
         }
         // The Lock Screen card follows at once.
         syncLiveActivities(complete: false)
+        updateWidget()
     }
 
     func setHideAllScores(_ on: Bool) {
         HiddenScores.shared.setHidesAll(on)
         syncLiveActivities(complete: false)
+        updateWidget()
     }
     
     func toggleReminder(_ game: ESPNEvent) {
@@ -1014,6 +1024,32 @@ class ScoreViewModel: ObservableObject {
     func checkAlerts() {
         guard hasFreshScores else { return }
         AutoRecorder.shared.update()
+        let followed = followedGames()
+        // One being recorded is meant to be watched later.
+        let hidden = Set(followed.map(\.game.id)).filter(HiddenScores.shared.hides)
+            .union(RecordingManager.shared.gameIDsBeingRecorded)
+        GameAlerts.shared.scoresArrived(followed, hidden: hidden, reminders: reminderGameIDs)
+        WidgetFeed.shared.update(followed)
+    }
+
+    func updateWidget() {
+        guard hasFreshScores else { return }
+        WidgetFeed.shared.update(followedGames())
+    }
+
+    /// "football/nfl", where ESPN keeps this game.
+    func espnPath(for game: ESPNEvent, sport: SportType) -> String? {
+        guard sport.isSoccer else { return TeamDetailService.apiPath(sport: sport, leagueLabel: nil) }
+        if let slug = game.leagueSlug { return "soccer/\(slug)" }
+        for (bucket, sections) in masterSectionsMap where bucket.isSoccer {
+            guard let section = sections.first(where: { $0.games.contains { $0.id == game.id } }) else { continue }
+            return SportType.soccerCompetitionGroups.first { $0.sport == bucket }?.competitions
+                .first { $0.name == section.league }.map { "soccer/\($0.code)" }
+        }
+        return nil
+    }
+
+    private func followedGames() -> [(game: ESPNEvent, sport: SportType)] {
         let racing = isFavoriteLeague(sport: .f1, leagueLabel: nil)
             || favoriteTeamIDs.contains { $0.hasPrefix(SportType.f1.rawValue + "|") }
         // Games followed one at a time: pinned, with the bell on, or with a
@@ -1039,9 +1075,7 @@ class ScoreViewModel: ObservableObject {
         for (sport, sections) in masterSectionsMap {
             for section in sections { for game in section.games { consider(game, sport) } }
         }
-        // One being recorded is meant to be watched later.
-        let hidden = seen.filter(HiddenScores.shared.hides).union(RecordingManager.shared.gameIDsBeingRecorded)
-        GameAlerts.shared.scoresArrived(followed, hidden: hidden, reminders: reminderGameIDs)
+        return followed
     }
 
     /// Swaps in the new copy of every game already listed. True if any of them

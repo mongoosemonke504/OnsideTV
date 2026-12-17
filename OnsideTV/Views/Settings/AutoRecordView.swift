@@ -103,7 +103,8 @@ struct AutoRecordView: View {
                 VStack(spacing: 0) {
                     ForEach(recorder.upcoming) { game in
                         if game.id != recorder.upcoming.first?.id { divider }
-                        VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 10) {
+                          VStack(alignment: .leading, spacing: 3) {
                             Text(game.title)
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.white)
@@ -115,8 +116,15 @@ struct AutoRecordView: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(Self.color(for: game.status))
                                 .lineLimit(1)
+                          }
+                          .frame(maxWidth: .infinity, alignment: .leading)
+                          if game.status == .skipped {
+                              Button("Record") { recorder.unskip(game.id) }
+                                  .font(.system(size: 14, weight: .bold))
+                                  .buttonStyle(.bordered)
+                                  .buttonBorderShape(.capsule)
+                          }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
                     }

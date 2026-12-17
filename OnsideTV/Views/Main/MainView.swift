@@ -176,6 +176,12 @@ struct MainView: SwiftUI.View {
                 viewModel.channelToAutoPlay = nil
             }
         }
+        .onChangeCompat(of: viewModel.channelFromOutside) { new in
+            if let channel = new {
+                viewModel.channelFromOutside = nil
+                playChannel(channel)
+            }
+        }
         .onChangeCompat(of: viewModel.triggerMultiView) { nv in
             if nv {
                 selectedChannel = nil
@@ -932,6 +938,7 @@ struct MainViewModifiers: ViewModifier {
                 }
                 selectedRecording = nil
                 showMultiView = false
+                showSettings = false
                 if showSearch {
                     searchQuery = ""
                     viewModel.searchText = ""
