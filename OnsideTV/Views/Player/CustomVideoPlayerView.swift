@@ -244,6 +244,15 @@ struct CustomVideoPlayerView: SwiftUI.View {
             withAnimation { showControls = true }
             resetTimer()
         }
+        // So the score alerts leave this game alone. Kept when the answer goes
+        // away, which it does the moment the game ends.
+        // The two are equal on the first call, which clears the last stream's.
+        .onChange(of: currentLiveGame?.id, initial: true) { old, id in
+            if id != nil || old == id { GameAlerts.shared.gameInPlayer = id }
+        }
+        .onChange(of: (currentChannel ?? channel).id) {
+            GameAlerts.shared.gameInPlayer = currentLiveGame?.id
+        }
         .onChangeCompat(of: playerManager.isPlaying) { playing in
             if playing && showControls {
                 resetTimer()

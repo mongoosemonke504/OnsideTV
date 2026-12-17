@@ -49,6 +49,12 @@ enum RecordingAlerts {
             at: Date().addingTimeInterval(1))
     }
 
+    static func noSpaceToStart(_ recording: Recording) {
+        add(id("full", recording.id), title: "Game not recorded",
+            body: "Your iPhone is too full to record \(recording.displayName).",
+            at: Date().addingTimeInterval(1))
+    }
+
     /// Finished, deleted or missed: nothing more to say about it.
     static func clear(_ recording: UUID) {
         remove(["soon", "late", "stalled"].map { id($0, recording) })

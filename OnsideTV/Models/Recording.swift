@@ -2,14 +2,14 @@ import Foundation
 
 struct Recording: Identifiable, Codable, Hashable {
     let id: UUID
-    let channelName: String
-    let channelIcon: String?
+    var channelName: String
+    var channelIcon: String?
     /// Saved with the login swapped for placeholders (see `RecordingLogin`);
     /// `RecordingManager.playableURL(for:)` puts it back when it's needed.
     var streamURL: String
     var hasArchive: Bool = false
-    let startTime: Date
-    let endTime: Date
+    var startTime: Date
+    var endTime: Date
     let createdAt: Date
 
     var programTitle: String? = nil
@@ -30,6 +30,12 @@ struct Recording: Identifiable, Codable, Hashable {
 
     /// The playlist the channel came from, to fill the login back in.
     var accountID: UUID? = nil
+
+    /// The game being recorded, when it was set from one.
+    var gameID: String? = nil
+    /// The team whose games are all recorded, when that is why this one was.
+    /// Nil for one the user set up.
+    var autoTeam: String? = nil
 
     // MARK: - Computed
 

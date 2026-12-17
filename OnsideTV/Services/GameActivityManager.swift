@@ -23,9 +23,15 @@ final class GameActivityManager: ObservableObject {
             Task {
                 RecordingManager.shared.backgroundNeedChanged()
                 LiveScoreKeepAlive.shared.stopIfIdle()
+                // Notes the score it was followed at.
+                ScoreViewModel.shared.checkAlerts()
             }
         }
     }
+
+    /// Games whose card has just been closed by their result. Still followed as
+    /// far as the alerts go: the result is what they were waiting for.
+    private(set) var finishedGameIDs: Set<String> = []
 
     /// Where each tracked game has got to, from the last scores to arrive.
     /// Nothing for one picked up from before a relaunch, until they do.
@@ -285,6 +291,7 @@ final class GameActivityManager: ObservableObject {
                 }
             })
             if state.isFinal {
+                finishedGameIDs.insert(gameID)
                 activities.removeValue(forKey: gameID)
                 trackedGameIDs.remove(gameID)
             }

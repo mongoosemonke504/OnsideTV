@@ -20,6 +20,11 @@ class ScoreViewModel: ObservableObject {
         didSet { HiddenScores.shared.ids = hiddenScoreGameIDs }
     }
     @Published var reminderGameIDs: Set<String> = []
+    /// Games that had the bell on when they started.
+    private var startedReminderIDs: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "startedReminderIDs") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "startedReminderIDs") }
+    }
     @Published var allPinnedGames: [ESPNEvent] = []
     @Published var sportTabOrder: [SportType] = []
     @Published var hiddenSportTabs: Set<SportType> = []
@@ -104,6 +109,15 @@ class ScoreViewModel: ObservableObject {
     /// score fetch lands.
     private var pendingDeepLinkGameID: String?
     private var currentSearchText = ""
+
+    /// A tap on a Live Activity or a game alert.
+    func openGameFromOutside(id: String) {
+        // Ask MainView to close the video player / search / multi-view
+        // first — a sheet can't present under a fullScreenCover — then
+        // open the stats page once the dismissal has cleared.
+        NotificationCenter.default.post(name: .nebuloDeepLinkWillPresent, object: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { self.openGameFromDeepLink(id: id) }
+    }
 
     /// Live Activity tap → open this game's detail page. Falls back to a
     /// pending slot when the game isn't in memory yet.
@@ -592,6 +606,7 @@ class ScoreViewModel: ObservableObject {
         updatePinnedGames()
         saveToCache()
         applyFilter(text: currentSearchText)
+        checkAlerts()
     }
     
     func toggleHideScore(_ id: String) {
@@ -613,7 +628,7 @@ class ScoreViewModel: ObservableObject {
             ChannelViewModel.shared.triggerHaptic(.medium)
             reminderGameIDs.insert(game.id)
             let secondsUntilStart = game.gameDate.timeIntervalSinceNow
-            guard secondsUntilStart > 0 else { return }
+            guard secondsUntilStart > 0 else { saveToCache(); checkAlerts(); return }
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
                 guard granted else { return }
                 let content = UNMutableNotificationContent()
@@ -621,6 +636,7 @@ class ScoreViewModel: ObservableObject {
                 content.body = "\(game.shortName) is about to start!"
                 content.sound = .default
                 content.interruptionLevel = .timeSensitive
+                content.userInfo = ["gameID": game.id]
                 // 10 minutes before tip-off — or right away if it's closer
                 // than that (a calendar trigger in the past never fires).
                 let delay = max(1, secondsUntilStart - 600)
@@ -630,6 +646,7 @@ class ScoreViewModel: ObservableObject {
             }
         }
         saveToCache()
+        checkAlerts()
     }
     
     private func updatePinnedGames() {
@@ -797,8 +814,11 @@ class ScoreViewModel: ObservableObject {
     private func tick() {
         let inBackground = UIApplication.shared.applicationState == .background
         let now = Date()
-        let tracked = GameActivityManager.shared.currentGameIDs
+        let alerted = GameAlerts.shared.currentGameIDs
+        let recorded = RecordingManager.shared.gameIDsBeingRecorded
+        let tracked = GameActivityManager.shared.currentGameIDs.union(inBackground ? alerted.union(recorded) : [])
         let underWay = GameActivityManager.shared.hasGameUnderWay
+            || (inBackground && GameAlerts.shared.hasGameUnderWay)
 
         // A second under each: the timer may fire a moment early, and the full
         // figure would then wait for the tick after.
@@ -846,9 +866,14 @@ class ScoreViewModel: ObservableObject {
         }, as: .live)
     }
 
-    /// Only what the running Live Activities need.
+    /// Only what the running Live Activities need, and the score alerts when
+    /// nothing else is bringing those in.
     func refreshLiveActivityGames() async {
-        let tracked = GameActivityManager.shared.currentGameIDs
+        var tracked = GameActivityManager.shared.currentGameIDs
+        if UIApplication.shared.applicationState == .background { 
+            tracked.formUnion(GameAlerts.shared.currentGameIDs)
+            tracked.formUnion(RecordingManager.shared.gameIDsBeingRecorded)
+        }
         guard !tracked.isEmpty else { return }
         lastTrackedRefresh = Date()
         let wanted = feeds { tracked.contains($0.id) }
@@ -957,6 +982,56 @@ class ScoreViewModel: ObservableObject {
         } else {
             syncLiveActivities(complete: false)
         }
+        checkAlerts()
+    }
+
+    /// The scoreboards' copy of a game, whatever state it's in.
+    func scoreboardGame(id: String) -> ESPNEvent? {
+        for games in masterGames.values {
+            if let game = games.first(where: { $0.id == id }) { return game }
+        }
+        for sections in masterSectionsMap.values {
+            for section in sections {
+                if let game = section.games.first(where: { $0.id == id }) { return game }
+            }
+        }
+        return nil
+    }
+
+    /// Hands the followed games to the alerts: the favourite teams' and the
+    /// ones followed by themselves. A favourite LEAGUE doesn't count, or following the NBA
+    /// would mean fifteen games a night.
+    func checkAlerts() {
+        guard hasFreshScores else { return }
+        AutoRecorder.shared.update()
+        let racing = isFavoriteLeague(sport: .f1, leagueLabel: nil)
+            || favoriteTeamIDs.contains { $0.hasPrefix(SportType.f1.rawValue + "|") }
+        // Games followed one at a time: pinned, with the bell on, or with a
+        // Live Activity.
+        let picked = pinnedGameIDs.union(reminderGameIDs).union(startedReminderIDs)
+            .union(GameActivityManager.shared.trackedGameIDs)
+            .union(GameActivityManager.shared.finishedGameIDs)
+        var seen = Set<String>()
+        var followed: [(game: ESPNEvent, sport: SportType)] = []
+        func consider(_ game: ESPNEvent, _ sport: SportType) {
+            let isMine = picked.contains(game.id)
+                || (game.isRaceEvent && racing)
+                || (!game.isFieldEvent && (game.allCompetitions.first?.competitors ?? []).contains { side in
+                    if let team = side.team { return isFavoriteTeam(team, sport: sport) }
+                    guard let id = side.athlete?.id ?? side.rawID else { return false }
+                    return favoriteTeamIDs.contains(Self.teamKey(sport: sport, teamID: id))
+                })
+            if isMine, seen.insert(game.id).inserted { followed.append((game, sport)) }
+        }
+        for (sport, games) in masterGames where sport != .pinned && !sport.isSoccer && sport != .tennis {
+            for game in games { consider(game, sport) }
+        }
+        for (sport, sections) in masterSectionsMap {
+            for section in sections { for game in section.games { consider(game, sport) } }
+        }
+        // One being recorded is meant to be watched later.
+        let hidden = hiddenScoreGameIDs.union(RecordingManager.shared.gameIDsBeingRecorded)
+        GameAlerts.shared.scoresArrived(followed, hidden: hidden, reminders: reminderGameIDs)
     }
 
     /// Swaps in the new copy of every game already listed. True if any of them
@@ -1146,7 +1221,10 @@ class ScoreViewModel: ObservableObject {
                     // minute instead of sitting out the whole window.
                     self.lastFetchTime = gotSomething ? startedAt : Date().addingTimeInterval(-270)
                     self.applyFilter(text: self.currentSearchText)
-                    if gotSomething { self.syncLiveActivities(complete: true) }
+                    if gotSomething {
+                        self.syncLiveActivities(complete: true)
+                        self.checkAlerts()
+                    }
                     let fixturesChanged = self.preloadImages(fingerprint: fingerprint)
                     self.migrateLegacyTeamKeys()
                     self.isLoading = false
@@ -1293,6 +1371,8 @@ class ScoreViewModel: ObservableObject {
         let stale = pool.filter { reminderGameIDs.contains($0.id) && $0.status.type.state != "pre" }.map(\.id)
         if !stale.isEmpty {
             for id in stale { reminderGameIDs.remove(id) }
+            // The bell has rung, but its scores are still wanted.
+            startedReminderIDs = Array((startedReminderIDs.filter { !stale.contains($0) } + stale).suffix(60))
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: stale.map { "game_\($0)" })
             UserDefaults.standard.set(Array(reminderGameIDs), forKey: "reminderGameIDs")
         }

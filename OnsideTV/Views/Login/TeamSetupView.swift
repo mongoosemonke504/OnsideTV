@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The one step between a first login and the app: pick the teams to follow.
+/// Between a first login and the app: pick the teams to follow, then which
+/// alerts to get for them. Skipping the first skips the second.
 /// Favourites drive the home screen, and a new user had no way of knowing
 /// they existed. The guide keeps loading behind this.
 struct TeamSetupView: View {
@@ -22,6 +23,7 @@ struct TeamSetupView: View {
     @State private var sections: [Section] = []
     @State private var selected: String?
     @State private var search = ""
+    @State private var isChoosingAlerts = false
     @FocusState private var isSearching: Bool
 
     private var count: Int { scoreViewModel.favoriteTeamIDs.count + scoreViewModel.favoriteLeagueKeys.count }
@@ -31,6 +33,34 @@ struct TeamSetupView: View {
     var body: some View {
         ZStack {
             AuthBackground()
+            if isChoosingAlerts {
+                alertsPage.transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                teamsPage.transition(.move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        // The catalog arrives from the network a moment after a first launch,
+        // and grows again when the scoreboards land.
+        .task(id: scoreViewModel.allKnownTeams().count) { buildSections() }
+    }
+
+    private var alertsPage: some View {
+        VStack(spacing: 0) {
+            AuthHeading(title: "Get alerts", subtitle: "Choose what you want to hear about. You can change these in Settings.")
+                .padding(.bottom, 24)
+            AlertToggles()
+                .background(AuthStyle.fieldFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AuthStyle.fieldBorder, lineWidth: 1))
+            Spacer()
+            AuthPrimaryButton(title: "Continue", action: onDone)
+                .padding(.bottom, 8)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 28)
+    }
+
+    private var teamsPage: some View {
+        ZStack {
             VStack(spacing: 0) {
                 VStack(spacing: 18) {
                     AuthHeading(title: "Pick your teams",
@@ -56,7 +86,12 @@ struct TeamSetupView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            AuthPrimaryButton(title: count == 0 ? "Skip for Now" : "Continue", action: onDone)
+            AuthPrimaryButton(title: count == 0 ? "Skip for Now" : "Continue") {
+                // Alerts go by team, so with only leagues picked there are none.
+                if scoreViewModel.favoriteTeamIDs.isEmpty { onDone(); return }
+                isSearching = false
+                withAnimation(.easeInOut(duration: 0.3)) { isChoosingAlerts = true }
+            }
                 .padding(.horizontal, 24)
                 .padding(.top, 14)
                 .padding(.bottom, 8)
@@ -65,9 +100,6 @@ struct TeamSetupView: View {
                         .ignoresSafeArea()
                 }
         }
-        // The catalog arrives from the network a moment after a first launch,
-        // and grows again when the scoreboards land.
-        .task(id: scoreViewModel.allKnownTeams().count) { buildSections() }
     }
 
     private var searchBar: some View {

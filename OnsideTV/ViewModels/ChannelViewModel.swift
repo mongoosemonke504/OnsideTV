@@ -3505,17 +3505,34 @@ class ChannelViewModel: ObservableObject {
     }
 
     func scheduledRecording(for game: ESPNEvent) -> Recording? {
-        let key = game.shortName.lowercased()
+        // By title for those set before recordings knew their game.
+        let titles = [Self.recordingTitle(for: game).lowercased(), game.shortName.lowercased()]
         return RecordingManager.shared.recordings.first { rec in
-            rec.status == .scheduled &&
-            ((rec.programTitle?.lowercased() == key) || (rec.customTitle?.lowercased() == key))
+            guard rec.status == .scheduled else { return false }
+            if let id = rec.gameID { return id == game.id }
+            return titles.contains((rec.programTitle ?? "").lowercased())
+                && abs(rec.startTime.timeIntervalSince(game.gameDate)) < 12 * 3600
         }
+    }
+
+    /// Full team names ("Los Angeles Lakers at Boston Celtics") rather than
+    /// the three-letter shortName.
+    static func recordingTitle(for game: ESPNEvent) -> String {
+        let away = game.awayCompetitor?.team?.displayName ?? game.awayCompetitor?.athlete?.displayName
+        let home = game.homeCompetitor?.team?.displayName ?? game.homeCompetitor?.athlete?.displayName
+        if let away, let home, !away.isEmpty, !home.isEmpty { return "\(away) at \(home)" }
+        return game.shortName
     }
 
     func toggleGameRecording(game: ESPNEvent, sport: SportType) {
         if let existing = scheduledRecording(for: game) {
             triggerHaptic(.light)
             RecordingManager.shared.deleteRecording(existing)
+            return
+        }
+        // Under way already: a second copy would only take another connection.
+        if RecordingManager.shared.gameIDsBeingRecorded.contains(game.id) {
+            triggerHaptic(.light)
             return
         }
 
@@ -3528,17 +3545,6 @@ class ChannelViewModel: ObservableObject {
         let startTime = game.gameDate
         let endTime = startTime.addingTimeInterval(3 * 3600)
 
-        // Full team names ("Los Angeles Lakers at Boston Celtics") for the
-        // recording title, rather than the three-letter shortName.
-        let fullAway = game.awayCompetitor?.team?.displayName ?? game.awayCompetitor?.athlete?.displayName
-        let fullHome = game.homeCompetitor?.team?.displayName ?? game.homeCompetitor?.athlete?.displayName
-        let title: String = {
-            if let fullAway, let fullHome, !fullAway.isEmpty, !fullHome.isEmpty {
-                return "\(fullAway) at \(fullHome)"
-            }
-            return game.shortName
-        }()
-
         // A recording got armed — the one state change here that deserves
         // the full "success" tap.
         triggerNotificationHaptic(.success)
@@ -3546,8 +3552,9 @@ class ChannelViewModel: ObservableObject {
             channel: channel,
             startTime: startTime,
             endTime: endTime,
-            programTitle: title,
-            category: .sports
+            programTitle: Self.recordingTitle(for: game),
+            category: .sports,
+            gameID: game.id
         )
     }
 }

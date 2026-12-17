@@ -68,6 +68,8 @@ enum BackupService {
         "favoriteTeamIDs", "favoriteTeamOrder", "favoriteLeagueKeys", "favoriteLeagueOrder",
         "pinnedGameIDs", "hiddenScoreGameIDs", "sportTabOrder", "hiddenSportTabs",
         "renamedSportTabs", "collapsedSportSections",
+        GameAlerts.startingKey, GameAlerts.scoringKey, GameAlerts.finalKey, GameAlerts.keepAwakeKey,
+        AutoRecorder.teamsKey, AutoRecorder.keepKey,
         // Playback and looks
         "autoBuffer", "bufferTime", "suppressSecondConnectionWarning", "showSupportPopup",
         "customAccentHex", "accentColor", "featuredGlowStrength", "viewMode",
@@ -135,6 +137,8 @@ enum BackupService {
         ScoreViewModel.shared.reloadSavedSettings()
         ChannelViewModel.shared.prepareForRestoredAccounts()
         AccountManager.shared.replaceAccounts(with: contents.accounts, active: contents.activeAccountID)
+        GameAlerts.shared.settingsChanged()
+        AutoRecorder.shared.reload()
         if !contents.accounts.isEmpty { defaults.set(true, forKey: "isLoggedIn") }
     }
 

@@ -453,11 +453,16 @@ struct TeamDetailPage: View {
 
                 Spacer().frame(height: 16)
 
-                if let game = liveGame ?? nextGame {
-                    NuvioPillButton(title: liveGame != nil ? "Watch" : "Game Card") {
-                        guard SwipeTapGuard.tapsAllowed else { return }
-                        viewModel.triggerSelectionHaptic()
-                        openGameCard(game)
+                HStack(spacing: 10) {
+                    if let game = liveGame ?? nextGame {
+                        NuvioPillButton(title: liveGame != nil ? "Watch" : "Game Card") {
+                            guard SwipeTapGuard.tapsAllowed else { return }
+                            viewModel.triggerSelectionHaptic()
+                            openGameCard(game)
+                        }
+                    }
+                    if let sport, AutoRecorder.canRecord(sport) {
+                        AutoRecordButton(team: team, name: displayName, sport: sport, leagueLabel: leagueLabel)
                     }
                 }
             }

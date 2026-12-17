@@ -368,6 +368,11 @@ struct ContentManagementCard: View {
                 }
                 .foregroundStyle(.primary)
 
+                NavigationLink(destination: AlertsSettingsView()) {
+                    SettingsRow(icon: "bell.badge.fill", title: "Game Alerts", iconColor: .orange)
+                }
+                .foregroundStyle(.primary)
+
                 NavigationLink(destination: ManageEPGsView()) {
                     SettingsRow(icon: "list.bullet.clipboard", title: "Manage EPGs", subtitle: "\(accountManager.accounts.first(where: { $0.id == accountManager.currentAccount?.id })?.externalEPGUrls.count ?? 0) Sources", iconColor: .purple)
                 }

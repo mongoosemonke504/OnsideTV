@@ -80,6 +80,8 @@ struct RecordingsView: View {
     @State private var recordingToRename: Recording?
     @State private var newNameInput = ""
     @State private var showManageScheduled = false
+    @State private var showAutoRecord = false
+    @ObservedObject private var autoRecorder = AutoRecorder.shared
     @State private var navigateToCategoryView = false
     /// The recording whose red dot was tapped, awaiting the stop confirmation.
     @State private var stopRequest: Recording?
@@ -178,6 +180,7 @@ struct RecordingsView: View {
                         .opacity(1 - headerProgress)
                         .background(ScrollOffsetProbe(space: "recScroll", id: "rec"))
                     storageCard
+                    autoRecordCard
                     nowRecordingSection
                     // Single "Recently Recorded" section — tapping header opens
                     // the per-category breakdown page.
@@ -304,6 +307,7 @@ struct RecordingsView: View {
         .sheet(isPresented: $showManageScheduled) {
             ManageScheduledView()
         }
+        .sheet(isPresented: $showAutoRecord) { AutoRecordView() }
         // One tap on the dot asks; a stop can't be undone, and the dot sits
         // where a thumb lands.
         .confirmationDialog("Stop recording \(stopRequest?.displayName ?? "")?",
@@ -415,6 +419,37 @@ struct RecordingsView: View {
             }
         }
         .padding(16)
+        .modifier(GlassEffect(cornerRadius: 16, isSelected: false, accentColor: nil))
+    }
+
+    // MARK: - Auto-record
+
+    private var autoRecordCard: some View {
+        Button { showAutoRecord = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "record.circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-Record")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(autoRecorder.teams.isEmpty
+                         ? "Record every game your teams play"
+                         : autoRecorder.teams.map(\.name).joined(separator: ", "))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+            .padding(16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .modifier(GlassEffect(cornerRadius: 16, isSelected: false, accentColor: nil))
     }
 

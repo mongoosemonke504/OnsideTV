@@ -95,6 +95,19 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     ) {
         completionHandler([.banner, .sound, .list])
     }
+
+    /// A tapped game alert opens that game, the way a tap on its Lock Screen
+    /// card does.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if let id = response.notification.request.content.userInfo["gameID"] as? String {
+            ScoreViewModel.shared.openGameFromOutside(id: id)
+        }
+        completionHandler()
+    }
 }
 
 @main
@@ -203,7 +216,7 @@ class BackgroundManager {
             .map { min($0, nextRunDate()) } ?? nextRunDate()
         // A game on the Lock Screen: ask to look again soon, so one that has
         // finished doesn't stay there until the app is next opened.
-        if !GameActivityManager.shared.trackedGameIDs.isEmpty {
+        if !GameActivityManager.shared.trackedGameIDs.isEmpty || !GameAlerts.shared.currentGameIDs.isEmpty {
             earliest = min(earliest, Date().addingTimeInterval(15 * 60))
         }
         quick.earliestBeginDate = earliest
@@ -220,7 +233,7 @@ class BackgroundManager {
         let work = Task {
             // Any time in the background is a chance to start one that is due.
             RecordingManager.shared.checkSchedules()
-            if !GameActivityManager.shared.trackedGameIDs.isEmpty {
+            if !GameActivityManager.shared.trackedGameIDs.isEmpty || !GameAlerts.shared.currentGameIDs.isEmpty {
                 await self.refreshLiveActivities?()
             }
             let result = await ChannelViewModel.shared.backgroundFetch()

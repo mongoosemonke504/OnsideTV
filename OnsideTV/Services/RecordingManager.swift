@@ -102,7 +102,11 @@ class RecordingManager: NSObject, ObservableObject {
         lastHeartbeat = now
         for (id, recorder) in activeRecorders {
             Task {
-                if await recorder.outOfSpace() {
+                // Nobody is watching over one that set itself up, so it stops
+                // before the phone is full.
+                let isAuto = recordings.first { $0.id == id }?.autoTeam != nil
+                let isFull = await recorder.outOfSpace()
+                if isFull || (isAuto && Self.freeSpace < AutoRecordRules.spaceToContinue) {
                     guard activeRecorders[id] === recorder else { return }
                     if let rec = recordings.first(where: { $0.id == id }) { RecordingAlerts.storageFull(rec) }
                     stopRecording(id)
@@ -119,21 +123,37 @@ class RecordingManager: NSObject, ObservableObject {
     private var needsBackgroundRuntime: Bool {
         // A game on the Lock Screen counts too: only the app can move its
         // score, and a suspended app can't.
-        hasRecordingWork || !GameActivityManager.shared.currentGameIDs.isEmpty
+        hasRecordingWork || !GameActivityManager.shared.currentGameIDs.isEmpty || GameAlerts.shared.needsAppAwake
     }
 
     /// A Live Activity is better kept up by location (see
     /// `LiveScoreKeepAlive`); audio is its fallback when that was refused.
+    /// Score alerts are fine with audio: it's only the cards that iOS won't
+    /// take updates to from an app awake that way.
     private var needsSilentAudio: Bool {
-        hasRecordingWork
-            || (!GameActivityManager.shared.currentGameIDs.isEmpty && !LiveScoreKeepAlive.shared.isAllowed)
+        if hasRecordingWork { return true }
+        let hasCard = !GameActivityManager.shared.currentGameIDs.isEmpty
+        if hasCard && LiveScoreKeepAlive.shared.isAllowed { return false }
+        return hasCard || GameAlerts.shared.needsAppAwake
     }
 
     private var hasRecordingWork: Bool {
         let now = Date()
         return recordings.contains {
-            $0.status == .recording || ($0.status == .scheduled && $0.endTime > now)
+            $0.status == .recording || ($0.status == .scheduled && $0.endTime > now
+                && ($0.autoTeam == nil || $0.startTime.timeIntervalSince(now) < AutoRecordRules.awakeLead))
         }
+    }
+
+    /// Games being recorded, whose scores say when to stop.
+    var gameIDsBeingRecorded: Set<String> {
+        Set(recordings.filter { $0.status == .recording }.compactMap(\.gameID))
+    }
+
+    static var freeSpace: Int64 {
+        let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // Unknown is not the same as none.
+        return values?.volumeAvailableCapacityForImportantUsage ?? .max
     }
 
     /// A game was put on the Lock Screen or taken off it.
@@ -144,6 +164,7 @@ class RecordingManager: NSObject, ObservableObject {
     }
 
     @objc private func appDidEnterBackground() {
+        updateClock()
         guard needsSilentAudio else { return }
         startKeepAliveAudio()
     }
@@ -229,7 +250,13 @@ class RecordingManager: NSObject, ObservableObject {
                     }
                     RecordingAlerts.clear(rec.id)
                 } else if rec.startTime <= now {
-                    startRecording(rec)
+                    if rec.autoTeam != nil, Self.freeSpace < AutoRecordRules.spaceToStart {
+                        failRecording(rec, reason: "Not enough storage")
+                        RecordingAlerts.clear(rec.id)
+                        RecordingAlerts.noSpaceToStart(rec)
+                    } else {
+                        startRecording(rec)
+                    }
                 }
             default:
                 break
@@ -257,7 +284,7 @@ class RecordingManager: NSObject, ObservableObject {
         }
     }
     
-    func scheduleRecording(channel: StreamChannel, startTime: Date, endTime: Date, programTitle: String? = nil, programDescription: String? = nil, category: Recording.RecordingCategory = .other) {
+    func scheduleRecording(channel: StreamChannel, startTime: Date, endTime: Date, programTitle: String? = nil, programDescription: String? = nil, category: Recording.RecordingCategory = .other, gameID: String? = nil, autoTeam: String? = nil) {
         let account = AccountManager.shared.accounts.first { $0.id == channel.accountID }
         var recording = Recording(
             id: UUID(),
@@ -275,6 +302,8 @@ class RecordingManager: NSObject, ObservableObject {
             category: category
         )
         recording.accountID = account?.id
+        recording.gameID = gameID
+        recording.autoTeam = autoTeam
         
         recordings.append(recording)
         saveRecordings()
@@ -337,10 +366,12 @@ class RecordingManager: NSObject, ObservableObject {
                     // (clamped so it can never exceed the scheduled end). The
                     // exact value is refined from the MP4 once the remux runs.
                     let wall = Date().timeIntervalSince(recording.startTime)
-                    let scheduled = recording.endTime.timeIntervalSince(recording.startTime)
+                    // As it is now: it moves with the game.
+                    let scheduled = self.recordings[idx].endTime.timeIntervalSince(recording.startTime)
                     self.recordings[idx].recordedDuration = max(1, min(wall, scheduled))
                     self.saveRecordings()
                     self.finish(filename: filename, recordingID: recording.id, remux: true)
+                    if let team = recording.autoTeam { self.removeSurplus(team: team) }
                 } else {
                     print("⚠️ Recording too small (\(size) bytes), marking as failed.")
                     self.recordings[idx].status = .failed
@@ -433,8 +464,53 @@ class RecordingManager: NSObject, ObservableObject {
         }
     }
     
-    func deleteRecording(_ recording: Recording) {
-        
+    /// A finished one takes the place of the oldest. Done here and nowhere
+    /// else, so that lowering the number never deletes anything by itself.
+    private func removeSurplus(team: String) {
+        let playing = PlayerEngine.shared.hasOpenStream ? PlayerEngine.shared.currentURL?.lastPathComponent : nil
+        for old in AutoRecordRules.surplus(recordings, team: team, keep: AutoRecorder.shared.keep)
+        where !repairing.contains(old.id) && playing?.hasPrefix(old.id.uuidString) != true {
+            deleteRecording(old, byUser: false)
+        }
+    }
+
+    /// The game runs over, or has finished.
+    func setEnd(_ end: Date, for id: UUID) {
+        guard let i = recordings.firstIndex(where: { $0.id == id }) else { return }
+        recordings[i].endTime = end
+        saveRecordings()
+    }
+
+    /// The game was moved, or the guide now has it on another channel.
+    func revise(_ recording: Recording, start: Date, channel: StreamChannel?) {
+        guard let i = recordings.firstIndex(where: { $0.id == recording.id }), recordings[i].status == .scheduled else { return }
+        var rec = recordings[i]
+        if abs(rec.startTime.timeIntervalSince(start)) >= 60 {
+            let length = rec.endTime.timeIntervalSince(rec.startTime)
+            rec.startTime = start
+            rec.endTime = start.addingTimeInterval(length)
+        }
+        if let channel {
+            let account = AccountManager.shared.accounts.first { $0.id == channel.accountID }
+            rec.channelName = channel.name
+            rec.channelIcon = channel.icon
+            rec.streamURL = RecordingLogin.mask(channel.streamURL, user: account?.username, pass: account?.password)
+            rec.hasArchive = channel.hasArchive
+            rec.accountID = account?.id
+        }
+        guard rec != recordings[i] else { return }
+        let moved = rec.startTime != recordings[i].startTime
+        recordings[i] = rec
+        saveRecordings()
+        if moved {
+            RecordingAlerts.clear(rec.id)
+            RecordingAlerts.schedule(for: rec)
+        }
+    }
+
+    func deleteRecording(_ recording: Recording, byUser: Bool = true) {
+        if byUser, recording.autoTeam != nil, let game = recording.gameID { AutoRecorder.shared.skip(game) }
+
         if activeRecorders[recording.id] != nil {
             stopRecording(recording.id)
         }

@@ -41,13 +41,7 @@ struct ContentView: View {
             guard url.scheme == "nebulo", url.host == "game" else { return }
             let id = url.lastPathComponent
             guard !id.isEmpty, id != "/" else { return }
-            // Ask MainView to close the video player / search / multi-view
-            // first — a sheet can't present under a fullScreenCover — then
-            // open the stats page once the dismissal has cleared.
-            NotificationCenter.default.post(name: .nebuloDeepLinkWillPresent, object: nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                scoreViewModel.openGameFromDeepLink(id: id)
-            }
+            scoreViewModel.openGameFromOutside(id: id)
         }
         // Game detail is a custom in-hierarchy overlay, not a sheet, so the
         // Sports Hub renders live and undimmed behind the cards and they run
