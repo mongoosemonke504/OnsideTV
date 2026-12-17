@@ -46,6 +46,9 @@ nonisolated struct WidgetGames: Codable, Equatable, Sendable {
         var followedFor: String
         /// The favorite teams playing in it.
         var teams: [String]?
+        /// Followed by itself: pinned, with the bell on, or with a Live
+        /// Activity. These come before a favorite team's.
+        var isPicked: Bool?
         /// The network it's on.
         var network: String?
         /// "racing" or "golf", with the top of the board once there is one.
@@ -85,8 +88,9 @@ nonisolated struct WidgetGames: Codable, Equatable, Sendable {
 
     // MARK: - What to show
 
-    /// Games on now, then today's, then results, then what's next. Only one
-    /// coming game for each team, or a busy team would fill the widget.
+    /// Games on now, then today's, then results, then what's next, with the
+    /// ones followed by themselves first in each. Only one coming game for
+    /// each team besides those, or a busy team would fill the widget.
     func arranged(now: Date) -> [Game] {
         func rank(_ game: Game) -> Int? {
             let untilStart = game.start.timeIntervalSince(now)
@@ -98,16 +102,24 @@ nonisolated struct WidgetGames: Codable, Equatable, Sendable {
                 return untilStart < 18 * 3600 ? 1 : 3
             }
         }
-        var waiting = Set<String>()
+        var next: [String: Game] = [:]
+        for game in games where game.state == "pre" && rank(game) != nil {
+            if let known = next[game.followedFor], (known.start, known.id) <= (game.start, game.id) { continue }
+            next[game.followedFor] = game
+        }
         return games.compactMap { game in rank(game).map { ($0, game) } }
             .sorted { a, b in
                 if a.0 != b.0 { return a.0 < b.0 }
+                if (a.1.isPicked == true) != (b.1.isPicked == true) { return a.1.isPicked == true }
                 if a.1.start != b.1.start { return a.0 == 2 ? a.1.start > b.1.start : a.1.start < b.1.start }
                 return a.1.id < b.1.id
             }
             .map(\.1)
-            .filter { $0.state != "pre" || waiting.insert($0.followedFor).inserted }
+            .filter { $0.state != "pre" || $0.isPicked == true || next[$0.followedFor]?.id == $0.id }
     }
+
+    /// Stands for the games followed by themselves, where a team would go.
+    static let picked = "picked"
 
     /// One team's games: the one on now or just over, then those to come.
     func games(of team: String, now: Date) -> [Game] {
@@ -119,7 +131,7 @@ nonisolated struct WidgetGames: Codable, Equatable, Sendable {
             default: return untilStart > -6 * 3600 && !game.isCalledOff ? 2 : nil
             }
         }
-        return games.filter { $0.teams?.contains(team) == true || $0.followedFor == team }
+        return games.filter { team == Self.picked ? $0.isPicked == true : $0.teams?.contains(team) == true || $0.followedFor == team }
             .compactMap { game in rank(game).map { ($0, game) } }
             .sorted { ($0.0, $0.1.start, $0.1.id) < ($1.0, $1.1.start, $1.1.id) }
             .map(\.1)

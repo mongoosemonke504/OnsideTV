@@ -10,7 +10,7 @@ struct MyTeamWidget: Widget {
             MyTeamView(entry: entry)
         }
         .configurationDisplayName("My Team")
-        .description("One team's game and what's next. Hold the widget to pick the team.")
+        .description("One team's games, or just the games you follow. Hold the widget to choose.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
@@ -25,7 +25,10 @@ struct TeamChoice: AppEntity {
 }
 
 struct TeamQuery: EntityQuery {
-    private var all: [TeamChoice] { (WidgetGames.load()?.teams ?? []).map { TeamChoice(id: $0.id, name: $0.name) } }
+    private var all: [TeamChoice] { 
+        (WidgetGames.load()?.teams ?? []).map { TeamChoice(id: $0.id, name: $0.name) }
+            + [TeamChoice(id: WidgetGames.picked, name: "Games I Follow")]
+    }
     func entities(for identifiers: [String]) async throws -> [TeamChoice] { all.filter { identifiers.contains($0.id) } }
     func suggestedEntities() async throws -> [TeamChoice] { all }
     func defaultResult() async -> TeamChoice? { all.first }

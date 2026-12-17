@@ -38,6 +38,7 @@ struct PlayerControlsView: View {
     @State private var pauseTimerTask: Task<Void, Never>? = nil
     @State private var isDescriptionExpanded = false
     @State private var showRecordingSheet = false
+    @State private var showSleepTimer = false
     
     
     var onDismiss: () -> Void
@@ -520,6 +521,9 @@ struct PlayerControlsView: View {
                 showRecordingSheet = false
             }
         }
+        .sheet(isPresented: $showSleepTimer) {
+            SleepTimerSheet(ending: isRecordingPlayback ? .recording : SleepTimer.ending(for: channel))
+        }
         .onChangeCompat(of: playerManager.isPlaying) { isPlaying in
             pauseTimerTask?.cancel()
             if isPlaying {
@@ -566,6 +570,8 @@ struct PlayerControlsView: View {
                 .frame(width: 22, height: 22)
                 .padding(isLandscape ? 11 : 8)
                 .modifier(GlassEffect(cornerRadius: 22, isSelected: true, accentColor: nil))
+
+            SleepTimerButton(iconPadding: isLandscape ? 11 : 8) { showSleepTimer = true }
 
             if let vm = viewModel {
                 // System Picture-in-Picture: floats the video over the home

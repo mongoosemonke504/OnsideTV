@@ -647,6 +647,7 @@ class ScoreViewModel: ObservableObject {
         } else {
             ChannelViewModel.shared.triggerHaptic(.medium)
             reminderGameIDs.insert(game.id)
+            WidgetFeed.shared.remember(game, sport: sportType(for: game))
             let secondsUntilStart = game.gameDate.timeIntervalSinceNow
             guard secondsUntilStart > 0 else { saveToCache(); checkAlerts(); return }
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
@@ -1049,14 +1050,18 @@ class ScoreViewModel: ObservableObject {
         return nil
     }
 
+    /// Games followed one at a time: pinned, with the bell on, or with a
+    /// Live Activity.
+    var pickedGameIDs: Set<String> {
+        pinnedGameIDs.union(reminderGameIDs).union(startedReminderIDs)
+            .union(GameActivityManager.shared.trackedGameIDs)
+            .union(GameActivityManager.shared.finishedGameIDs)
+    }
+
     private func followedGames() -> [(game: ESPNEvent, sport: SportType)] {
         let racing = isFavoriteLeague(sport: .f1, leagueLabel: nil)
             || favoriteTeamIDs.contains { $0.hasPrefix(SportType.f1.rawValue + "|") }
-        // Games followed one at a time: pinned, with the bell on, or with a
-        // Live Activity.
-        let picked = pinnedGameIDs.union(reminderGameIDs).union(startedReminderIDs)
-            .union(GameActivityManager.shared.trackedGameIDs)
-            .union(GameActivityManager.shared.finishedGameIDs)
+        let picked = pickedGameIDs
         var seen = Set<String>()
         var followed: [(game: ESPNEvent, sport: SportType)] = []
         func consider(_ game: ESPNEvent, _ sport: SportType) {
@@ -1589,6 +1594,9 @@ class ScoreViewModel: ObservableObject {
         liveGameMemo[memoKey] = .some(answer)
         return answer
     }
+
+    /// A game by its id, live or not.
+    func knownGame(id: String) -> ESPNEvent? { eventPool(for: nil).first { $0.id == id } }
 
     /// A live game by its id, from everything currently loaded. For the game
     /// a stream was launched for.

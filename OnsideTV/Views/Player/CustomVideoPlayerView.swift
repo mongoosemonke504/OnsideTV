@@ -276,6 +276,7 @@ struct CustomVideoPlayerView: SwiftUI.View {
                 withAnimation { if switchNote?.hasSuffix(next.name) == true { switchNote = nil } }
             }
         }
+        .overlay(alignment: .top) { SleepTimerWarning().padding(.top, 60) }
         .overlay(alignment: .top) {
             if let note = switchNote {
                 Text(note)

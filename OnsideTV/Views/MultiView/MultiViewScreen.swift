@@ -98,6 +98,7 @@ struct MultiViewScreen: View {
     @State private var swipeRejected = false
     @State private var closingBySwipe = false
     @State private var showFullSearch = false
+    @State private var showSleepTimer = false
     /// True once we've picked the auto-default layout for the current
     /// session. Prevents `onChangeCompat(of: multiViewSlots)` from constantly
     /// re-overriding the user's manual choice when they add/remove streams.
@@ -220,6 +221,7 @@ struct MultiViewScreen: View {
                         HStack {
                             chromeBackButton
                             Spacer()
+                            SleepTimerButton(height: 44) { showSleepTimer = true }
                             SettingsGearButton {
                                 viewModel.triggerSelectionHaptic()
                                 onOpenSettings()
@@ -250,6 +252,8 @@ struct MultiViewScreen: View {
                                     .modifier(GlassEffect(cornerRadius: 22, isSelected: false, accentColor: nil))
                             }
                             .buttonStyle(.plain)
+
+                            SleepTimerButton(height: 44) { showSleepTimer = true }
 
                             // The one settings gear used everywhere in the app.
                             SettingsGearButton {
@@ -375,6 +379,10 @@ struct MultiViewScreen: View {
                 .ignoresSafeArea(.container)
             }
         } // end outer ZStack
+        .sheet(isPresented: $showSleepTimer) {
+            let focused = viewModel.multiViewSlots.indices.contains(focusedIndex) ? viewModel.multiViewSlots[focusedIndex] : nil
+            SleepTimerSheet(ending: focused.flatMap { SleepTimer.ending(for: $0) })
+        }
         // Follows the finger off the screen, with the app easing in behind it —
         // the same close gesture the detail pages use, rather than a canned
         // slide that plays regardless of what the hand is doing.
@@ -1957,6 +1965,9 @@ final class MultiViewPlayerPool {
     }
 
     private var entries: [String: Entry] = [:]
+    var isActive: Bool { !entries.isEmpty }
+    /// For the sleep timer: 1 is normal, less is fading out.
+    var sleepVolume: Double = 1
     private var timer: Timer?
     private var tickCount = 0
     private var lastTick = Date()
@@ -2191,7 +2202,7 @@ final class MultiViewPlayerPool {
 
     private func applyVolume(_ entry: Entry) {
         guard let audio = entry.player?.audio else { return }
-        let wanted: Int32 = entry.wantsMuted ? 0 : 100
+        let wanted: Int32 = entry.wantsMuted ? 0 : Int32((100 * sleepVolume).rounded())
         if audio.volume != wanted { audio.volume = wanted }
     }
 

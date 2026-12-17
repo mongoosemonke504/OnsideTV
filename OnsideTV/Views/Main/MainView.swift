@@ -867,6 +867,10 @@ struct MainViewModifiers: ViewModifier {
             .overlay {
                 if viewModel.isSearchingGame { StreamSearchOverlay() }
             }
+            // With the mini player or picture in picture.
+            .overlay(alignment: .top) {
+                if !showMultiView { SleepTimerWarning().padding(.top, 8) }
+            }
             // Plays a recording over the HOME screen (transparent cover). A
             // recording tapped inside the live player routes here after that
             // player is dismissed, so minimising the recording drops back to
@@ -947,6 +951,12 @@ struct MainViewModifiers: ViewModifier {
                     withTransaction(t) { showSearch = false }
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .nebuloSleepTimerEnded)) { _ in
+                selectedChannel = nil
+                selectedRecording = nil
+                showQuickSwitcher = false
+                showMultiView = false
+            }
             .alert("No Streams Found", isPresented: showNoStreamsAlert) { Button("OK", role: .cancel) { } } message: { Text("No streams were found. Please search for the channel manually.") }
             .alert("Game Not Found", isPresented: Binding(
                 get: { viewModel.showGameNotFoundAlert },
@@ -987,6 +997,8 @@ extension MainView {
                 // arrive, rather than fading over what is already there.
                 .transition(.move(edge: .trailing))
                 .zIndex(50)
+            VStack { SleepTimerWarning().padding(.top, 60); Spacer() }
+                .zIndex(51)
         }
 
         if let miniChannel = viewModel.miniPlayerChannel, selectedChannel == nil { 

@@ -35,22 +35,32 @@ final class WidgetFeed {
     /// A game from a team's schedule, for one tapped before any scoreboard
     /// lists it.
     func scheduledGame(id: String) -> (game: ESPNEvent, sport: SportType)? {
+        if let hit = remembered[id] { return hit }
         for (key, games) in schedules {
             if let game = games.first(where: { $0.id == id }), let sport = ScoreViewModel.decodeTeamKey(key).sport { return (game, sport) }
         }
         return nil
     }
 
+    /// Games given a reminder, which can be further ahead than the scoreboards.
+    private var remembered: [String: (game: ESPNEvent, sport: SportType)] = [:]
+
+    func remember(_ game: ESPNEvent, sport: SportType) { remembered[game.id] = (game, sport) }
+
     func update(_ followed: [(game: ESPNEvent, sport: SportType)]) {
         fetchSchedulesIfNeeded()
         updateChannels(atOnce: false)
         let scores = ScoreViewModel.shared
         let favorites = scores.favoriteTeamIDs
+        let picked = scores.pickedGameIDs
         var games: [WidgetGames.Game] = []
         var seen = Set<String>()
 
         for (game, sport) in followed where seen.insert(game.id).inserted {
             games.append(entry(game, sport: sport, path: scores.espnPath(for: game, sport: sport), favorites: favorites))
+        }
+        for (id, hit) in remembered where picked.contains(id) && seen.insert(id).inserted {
+            games.append(entry(hit.game, sport: hit.sport, path: scores.espnPath(for: hit.game, sport: hit.sport), favorites: favorites))
         }
         if schedulesFor.teams == favorites, !schedules.isEmpty {
             for (key, coming) in schedules {
@@ -70,6 +80,14 @@ final class WidgetFeed {
                 games.append(kept)
             }
         }
+
+        // Followed in an earlier run and not on any scoreboard yet.
+        for old in saved.games where old.isPicked == true && picked.contains(old.id) && old.state == "pre" && old.start > Date() && seen.insert(old.id).inserted {
+            var kept = old
+            kept.isHidden = HiddenScores.shared.hides(old.id)
+            games.append(kept)
+        }
+        for index in games.indices { games[index].isPicked = picked.contains(games[index].id) }
 
         games.sort { ($0.start, $0.id) < ($1.start, $1.id) }
         var teams = scores.resolvedFavoriteTeams().map { hit in

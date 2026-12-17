@@ -727,6 +727,39 @@ public class PlayerEngine: NSObject, ObservableObject {
         recoveryWork = nil
     }
 
+    /// For the sleep timer: 1 is normal, less is fading out.
+    var sleepVolume: Double = 1 {
+        didSet {
+            if sleepVolume < 1 { sleepVolumeTouched = true }
+            applySleepVolume()
+        }
+    }
+    /// Until full volume has been put back on a stream that's playing: set on
+    /// a stopped player it is dropped, and the next one would open silent.
+    private var sleepVolumeTouched = false
+
+    private func applySleepVolume() {
+        guard sleepVolumeTouched else { return }
+        pipAVPlayer?.volume = Float(sleepVolume)
+        guard let audio = vlcMediaPlayer.audio else { return }
+        let wanted = Int32((100 * sleepVolume).rounded())
+        if audio.volume != wanted {
+            audio.volume = wanted
+        } else if sleepVolume == 1, vlcMediaPlayer.isPlaying {
+            sleepVolumeTouched = false
+        }
+    }
+
+    /// `stop`, and the picture in picture window with it.
+    func stopEverything() {
+        if isPiPSessionActive {
+            pipController?.delegate = nil
+            pipController?.stopPictureInPicture()
+            teardownPiPPlayer()
+        }
+        stop()
+    }
+
     public func stop() {
         cancelLiveRecovery()
         // Never carry a startup mute into the next stream.
@@ -960,6 +993,7 @@ public class PlayerEngine: NSObject, ObservableObject {
     }
 
     private func updateState() {
+        applySleepVolume()
         guard currentBackend == .vlc else { return }
         let now = Date()
 
