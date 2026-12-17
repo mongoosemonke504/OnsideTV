@@ -464,6 +464,23 @@ class ScoreViewModel: ObservableObject {
         self.preloadImages()
     }
     
+    /// Reads the sports settings again after a backup has replaced them.
+    /// Cleared first, because a setting that was never saved is skipped on
+    /// the way in and would keep the old value.
+    func reloadSavedSettings() {
+        pinnedGameIDs = []; hiddenScoreGameIDs = []
+        favoriteTeamIDs = []; favoriteTeamOrder = []
+        favoriteLeagueKeys = []; favoriteLeagueOrder = []
+        sportTabOrder = []; hiddenSportTabs = []
+        // Its didSet saves, which would overwrite what was just restored.
+        let collapsed = UserDefaults.standard.stringArray(forKey: "collapsedSportSections") ?? []
+        collapsedSections = Set(collapsed)
+        didForceCatalogRefresh = false
+        loadCachedData()
+        migrateLegacyTeamKeys()
+        refreshCatalogIfFavoritesUnresolved()
+    }
+
     /// Writes the small stuff only: pins, reminders, tab order, favourites.
     /// A handful of arrays of short strings — cheap enough to do inline on
     /// every toggle, which is what nearly every caller actually wants.

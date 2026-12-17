@@ -394,6 +394,11 @@ struct ContentManagementCard: View {
                     .foregroundStyle(.primary)
                 }
 
+                NavigationLink(destination: BackupView()) {
+                    SettingsRow(icon: "externaldrive.fill", title: "Backup & Restore", iconColor: .mint)
+                }
+                .foregroundStyle(.primary)
+
                 NavigationLink(destination: HomeLayoutSettingsView(viewModel: viewModel, accentColor: accentColor)) {
                     SettingsRow(icon: "square.stack.3d.up.fill",
                                 title: "Home Layout",

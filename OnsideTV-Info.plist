@@ -76,5 +76,25 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Onside TV Backup</string>
+			<key>UTTypeIdentifier</key>
+			<string>tv.onside.app.backup</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>onsidebackup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

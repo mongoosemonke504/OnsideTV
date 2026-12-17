@@ -1080,6 +1080,18 @@ class ChannelViewModel: ObservableObject {
         self.showSelectionSheet = false; self.epgData = [:]
     }
     
+    /// Takes on the settings a backup just put back, and drops what belonged
+    /// to the playlists it replaced. The accounts are changed right after
+    /// this, and that starts the load.
+    func prepareForRestoredAccounts() {
+        currentLoadTask?.cancel()
+        reset()
+        loadSettings()
+        // Makes the account change count as a new login whatever the number of
+        // playlists was before: everything loads afresh, guide included.
+        lastKnownAccountCount = -1
+    }
+
     func prewarmChannel(_ channel: StreamChannel) {
         if let url = URL(string: channel.streamURL) {
             PlayerEngine.shared.prepareNextChannel(url: url)
@@ -3041,6 +3053,9 @@ class ChannelViewModel: ObservableObject {
     }
     
     func saveCategorySettings() {
+        // Nothing loaded, nothing to say: Settings saves as it closes, and
+        // doing that mid-reload wiped the saved order and hidden flags.
+        guard !categories.isEmpty else { return }
         struct Wrapper: Codable { let id: Int; var name: String; var isHidden: Bool; var order: Int }
         let wrappers = categories.map { Wrapper(id: $0.id, name: $0.name, isHidden: $0.isHidden, order: $0.order) }
         if let encoded = try? JSONEncoder().encode(wrappers) { UserDefaults.standard.set(encoded, forKey: settingsPrefix + "savedCategories") }

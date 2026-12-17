@@ -178,6 +178,18 @@ class AccountManager: ObservableObject {
         }
     }
     
+    /// Swaps every playlist for the ones in a backup. Set in one go, so the
+    /// channels load once for the lot.
+    func replaceAccounts(with restored: [Account], active: UUID?) {
+        let keeping = Set(restored.map(\.id))
+        for account in accounts where !keeping.contains(account.id) { PasswordVault.delete(account.id) }
+        // Kept in the settings too until a launch has read them back from the
+        // Keychain, like any other new password.
+        passwordInVault = []
+        accounts = restored
+        currentAccount = restored.first { $0.id == active } ?? restored.first
+    }
+
     func switchToAccount(_ account: Account) {
         currentAccount = account
     }

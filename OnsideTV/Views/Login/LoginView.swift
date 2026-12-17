@@ -27,6 +27,7 @@ struct LoginView: View {
     /// Between the tap and the verdict: the playlist is loading, and the
     /// login screen holds until it knows whether it worked.
     @State private var isConnecting = false
+    @State private var isRestoring = false
     @State private var selectedLoginType: LoginType = .xtream
 
     var body: some View {
@@ -146,13 +147,15 @@ struct LoginView: View {
                         .modifier(GlassEffect(cornerRadius: 30, isSelected: true, accentColor: nil))
                         .padding(.horizontal, 24)
                         
-                        Text(" ")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                        Button("Restore from a backup") { isRestoring = true }
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .disabled(isConnecting)
                     }
                     .padding(.bottom, 50)
                 }
             }
+            .restoresBackup(isPresented: $isRestoring)
             .alert(errorTitle, isPresented: $showError) {
                 Button("Got it", role: .cancel) {}
             } message: {
