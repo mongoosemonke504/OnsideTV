@@ -1842,6 +1842,22 @@ class ChannelViewModel: ObservableObject {
         return next
     }
 
+    /// Other channels provably showing `game`, for when the one playing it
+    /// freezes: the same quality as `current` first, none already tried.
+    func backupChannels(for game: ESPNEvent, current: StreamChannel, excluding tried: Set<Int>) -> [StreamChannel] {
+        if let saved = gameBackups[current.id]?.filter({ !tried.contains($0.id) }), !saved.isEmpty { return saved }
+        guard !(game.isFieldEvent && !game.isRaceEvent) else { return [] }
+        let search = gameSearch(for: game)
+        let matches = Self.matchGame(
+            home: search.home, away: search.away, awayIsEmpty: search.awayIsEmpty,
+            network: search.network, gameStart: search.start,
+            channels: channels, hiddenIDs: hiddenIDs,
+            hiddenCatIDs: Set(categories.filter { $0.isHidden }.map { $0.id }),
+            epg: epgData, now: currentTime,
+            preferredLanguage: preferredLanguage, preferredQuality: preferredQuality)
+        return Self.gameBackups(for: current, in: matches).filter { !tried.contains($0.id) }
+    }
+
     /// The channels that are provably the same game as `winner`, those at its
     /// quality first, best first. Only a proven match counts: a channel merely
     /// carrying the same broadcaster could be showing anything.

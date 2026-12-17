@@ -79,6 +79,15 @@ public class PlayerEngine: NSObject, ObservableObject {
     /// for eight seconds, in its first minute. A game opened from its card
     /// moves to a quieter copy of itself when it sees this. Once per stream.
     @Published public private(set) var struggleCount = 0
+    /// Goes up by one when a live stream that was playing freezes: no new
+    /// picture for ten seconds, at any point. Once per freeze. A game moves
+    /// to another channel showing it when it sees this.
+    @Published public private(set) var freezeCount = 0
+    private var freezeReported = false
+    /// When the app last came on screen. In the background the picture may
+    /// stop on purpose, so a freeze only counts while the app is in front,
+    /// from ten seconds after it got there.
+    private var activeSince = Date()
     
     /// Layout-aware container: Fill/Stretch depend on the screen's current
     /// shape, so a size change (rotation, split-mode toggle) re-applies the
@@ -542,6 +551,12 @@ public class PlayerEngine: NSObject, ObservableObject {
         ) { [weak self] _ in
             self?.reloadIfStaleAfterBackground()
         }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.activeSince = Date()
+        }
     }
 
     /// Re-opens a LIVE stream that went stale while the app was away.
@@ -935,6 +950,7 @@ public class PlayerEngine: NSObject, ObservableObject {
         if lastMediaStats.pictures == 0 || shown < lastMediaStats.pictures { smoothSince = now }
         lastPictureAt = now
         inStall = false
+        freezeReported = false
     }
 
     /// A live channel that stops showing pictures for a moment, after it had
@@ -947,6 +963,13 @@ public class PlayerEngine: NSObject, ObservableObject {
             smoothSince = now
             lastPictureAt = now
             return
+        }
+        if firstPictureAt != nil, !freezeReported, !isPiPSessionActive,
+           now.timeIntervalSince(max(lastPictureAt, activeSince, askedAt)) > 10,
+           UIApplication.shared.applicationState == .active,
+           !stream.absoluteString.contains("/timeshift/") {
+            freezeReported = true
+            freezeCount += 1
         }
         if now.timeIntervalSince(lastPictureAt) > 1.5 {
             if !inStall {

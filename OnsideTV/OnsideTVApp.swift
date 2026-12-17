@@ -155,6 +155,7 @@ struct OnsideTVApp: App {
                         await scoreViewModel.refreshLiveActivitiesNow()
                     }
                     SeriesRecorder.shared.startWatching()
+                    SiriSupport.refreshPhrases()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {

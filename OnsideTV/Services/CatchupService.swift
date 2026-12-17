@@ -197,6 +197,17 @@ final class CatchupService {
 
     func start(of url: URL) -> Date? { starts[url.absoluteString] }
 
+    /// A past show picked from the Guide, played once the player opens.
+    struct Pending { let channelID: Int; let start: Date; let stop: Date }
+    var pending: Pending?
+
+    /// Takes the Guide's pick for this channel, if it is still fresh.
+    func takePending(for channel: StreamChannel) -> Pending? {
+        defer { pending = nil }
+        guard let pending, pending.channelID == channel.id else { return nil }
+        return pending
+    }
+
     /// Plays a past show in the open player.
     func play(_ channel: StreamChannel, from start: Date, to stop: Date) {
         Task {

@@ -40,8 +40,14 @@ struct CustomVideoPlayerView: SwiftUI.View {
     @State private var showFullDescription = false
     @State private var descriptionHeight: CGFloat = 0
     @State private var currentStreamURL: URL?
-    /// Shown for a few seconds after moving to a quieter copy of the game.
+    /// Shown for a few seconds after moving to another copy of the game.
     @State private var switchNote: String?
+    /// The channel it moved away from, for Undo.
+    @State private var switchedFrom: StreamChannel?
+    /// Channels already tried for this game, so it never goes round in circles.
+    @State private var triedForGame: Set<Int> = []
+    /// After an Undo, this channel is left alone however it plays.
+    @State private var stayOn: Int?
     @Environment(\.scenePhase) var scenePhase
 
 
@@ -261,36 +267,31 @@ struct CustomVideoPlayerView: SwiftUI.View {
         // A game opened from its card that won't start, or keeps stopping in
         // its first minute, is usually on a stream too crowded to keep up:
         // move to another channel showing the same game at the same quality.
-        .onChangeCompat(of: playerManager.struggleCount) { _ in
-            guard let vm = viewModel, !isRecordingPlayback else { return }
-            let active = currentChannel ?? channel
-            guard vm.activeGameChannelID == active.id,
-                  let next = vm.takeGameBackup(for: active.id) else {
-                print("ℹ️ [Player] Struggling, but no other stream of this game to try")
-                return
-            }
-            currentChannel = next
-            onPlayChannel?(next)
-            withAnimation { switchNote = "Stream was busy. Switched to \(next.name)" }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                withAnimation { if switchNote?.hasSuffix(next.name) == true { switchNote = nil } }
-            }
-        }
+        .onChangeCompat(of: playerManager.struggleCount) { _ in switchToBackup() }
+        // And a game that freezes for ten seconds at any point, however it
+        // was opened.
+        .onChangeCompat(of: playerManager.freezeCount) { _ in switchToBackup() }
         .overlay(alignment: .top) { SleepTimerWarning().padding(.top, 60) }
         .overlay(alignment: .top) {
             if let note = switchNote {
-                Text(note)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.75)))
-                    .padding(.top, 60)
-                    .padding(.horizontal, 16)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
+                HStack(spacing: 10) {
+                    Text(note)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    if switchedFrom != nil {
+                        Button("Undo", action: undoSwitch)
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(.yellow)
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(.black.opacity(0.75)))
+                .padding(.top, 60)
+                .padding(.horizontal, 16)
+                .transition(.opacity)
             }
         }
         .onChangeCompat(of: epgTime) { _ in
@@ -764,6 +765,48 @@ struct CustomVideoPlayerView: SwiftUI.View {
     /// The live game showing on the channel being watched, if any. The score
     /// badge resolves the same thing; this names it so the artwork can be built
     /// ahead of time from the same answer.
+    /// The game playing has stopped: on to another channel showing it.
+    private func switchToBackup() {
+        guard let vm = viewModel, !isRecordingPlayback else { return }
+        let active = currentChannel ?? channel
+        guard stayOn != active.id, let game = currentLiveGame else { return }
+        // A new game starts the list of tried channels again.
+        if let first = triedForGame.first, vm.launchedGameIDs[first] != game.id { triedForGame = [] }
+        triedForGame.insert(active.id)
+        let next = vm.backupChannels(for: game, current: active, excluding: triedForGame).first
+        guard let next else {
+            print("ℹ️ [Player] Stream stuck, but no other channel showing this game")
+            return
+        }
+        print("🔁 [Player] \(active.name) stuck. Switching to \(next.name)")
+        triedForGame.insert(next.id)
+        vm.gameBackups[next.id] = vm.gameBackups[active.id]?.filter { $0.id != next.id }
+        vm.launchedGameIDs[next.id] = game.id
+        vm.launchedGameIDs[active.id] = game.id
+        vm.activeGameChannelID = next.id
+        switchedFrom = active
+        currentChannel = next
+        onPlayChannel?(next)
+        withAnimation { switchNote = "Stream froze. Switched to \(next.name)" }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
+            withAnimation {
+                if switchNote?.hasSuffix(next.name) == true { switchNote = nil; switchedFrom = nil }
+            }
+        }
+    }
+
+    /// Back to the channel it left, and it stays there.
+    private func undoSwitch() {
+        guard let back = switchedFrom else { return }
+        ChannelViewModel.shared.triggerSelectionHaptic()
+        stayOn = back.id
+        viewModel?.activeGameChannelID = back.id
+        switchedFrom = nil
+        currentChannel = back
+        onPlayChannel?(back)
+        withAnimation { switchNote = nil }
+    }
+
     private var currentLiveGame: ESPNEvent? {
         // A recording is not live, whatever its name matches today.
         guard !isRecordingPlayback, let svm = scoreViewModel else { return nil }
@@ -1020,7 +1063,10 @@ struct CustomVideoPlayerView: SwiftUI.View {
                     }
                 }
                 
-                if shouldResume {
+                if let pick = CatchupService.shared.takePending(for: activeChannel) {
+                    // Opened from the Guide on a show that has aired.
+                    CatchupService.shared.play(activeChannel, from: pick.start, to: pick.stop)
+                } else if shouldResume {
                     
                     
                     if !playerManager.isPlaying && !playerManager.isBuffering {

@@ -525,6 +525,9 @@ struct ChannelPreviewSheet: View {
     let accentColor: Color
     let playAction: (StreamChannel) -> Void
     @Environment(\.dismiss) private var dismiss
+    /// The show whose bell was tapped: record once, or the series.
+    @State private var recordChoice: EPGProgram?
+    @State private var showAllEarlier = false
 
     /// Bumped once the logo's tone lands in the shared cache — the sheet can be
     /// opened before any card has sampled this channel.
@@ -546,6 +549,27 @@ struct ChannelPreviewSheet: View {
         return schedule
             .filter { $0.stop > now && $0.id != currentProgram?.id }
             .sorted { $0.start < $1.start }
+    }
+
+    /// Shows that have aired and can still be played (catch-up), newest first.
+    private var earlierPrograms: [EPGProgram] {
+        guard CatchupService.shared.isAvailable(channel) else { return [] }
+        let now = Date()
+        return viewModel.schedule(for: channel)
+            .filter { $0.stop <= now && CatchupService.shared.canPlay(channel, start: $0.start, stop: $0.stop, now: now) }
+            .sorted { $0.start > $1.start }
+    }
+
+    private func isSeries(_ prog: EPGProgram) -> Bool {
+        SeriesRecorder.shared.series(for: prog.title, channel: channel) != nil
+    }
+
+    /// Opens the player on a show that has aired.
+    private func playEarlier(_ prog: EPGProgram) {
+        ChannelViewModel.shared.triggerHaptic(.medium)
+        CatchupService.shared.pending = .init(channelID: channel.id, start: prog.start, stop: prog.stop)
+        dismiss()
+        playAction(channel)
     }
 
     private var progress: Double? {
@@ -577,7 +601,7 @@ struct ChannelPreviewSheet: View {
     private func isScheduled(_ prog: EPGProgram) -> Bool {
         recordingManager.recordings.contains {
             $0.channelName == channel.name
-                && abs($0.startTime.timeIntervalSince(prog.start)) < 60
+                && abs($0.startTime.timeIntervalSince(prog.start)) < 90
                 && ($0.status == .scheduled || $0.status == .recording)
         }
     }
@@ -586,19 +610,24 @@ struct ChannelPreviewSheet: View {
     private func scheduledRecording(for prog: EPGProgram) -> Recording? {
         recordingManager.recordings.first {
             $0.channelName == channel.name
-                && abs($0.startTime.timeIntervalSince(prog.start)) < 60
+                && abs($0.startTime.timeIntervalSince(prog.start)) < 90
                 && ($0.status == .scheduled || $0.status == .recording)
         }
     }
 
-    /// Tap = arm, tap again = undo — no trip to the Recordings screen to
-    /// cancel a bell you just set.
+    /// Tap a set bell = undo, with no trip to the Recordings screen. Tap an
+    /// empty one = choose this episode or the whole series.
     private func toggleRecord(_ prog: EPGProgram) {
-        if let existing = scheduledRecording(for: prog) {
+        if let existing = scheduledRecording(for: prog), existing.seriesID == nil {
             ChannelViewModel.shared.triggerHaptic(.light)
             recordingManager.deleteRecording(existing)
             return
         }
+        recordChoice = prog
+    }
+
+    private func recordOnce(_ prog: EPGProgram) {
+        guard !isScheduled(prog) else { return }
         ChannelViewModel.shared.triggerNotificationHaptic(.success)
         let streamCategory = ChannelViewModel.shared.categories.first { $0.id == channel.categoryID }
         recordingManager.scheduleRecording(
@@ -710,6 +739,7 @@ struct ChannelPreviewSheet: View {
 
                             ForEach(Array(upcomingPrograms.enumerated()), id: \.element.id) { index, prog in
                                 let scheduled = isScheduled(prog)
+                                let series = isSeries(prog)
                                 HStack(spacing: 12) {
                                     Text(rowTime(prog.start))
                                         .font(.system(size: 12, design: .monospaced))
@@ -725,9 +755,9 @@ struct ChannelPreviewSheet: View {
                                     Button {
                                         toggleRecord(prog)
                                     } label: {
-                                        Image(systemName: scheduled ? "checkmark.circle.fill" : "record.circle")
+                                        Image(systemName: series ? "repeat.circle.fill" : scheduled ? "checkmark.circle.fill" : "record.circle")
                                             .font(.system(size: 17, weight: .semibold))
-                                            .foregroundStyle(scheduled ? .green : .white.opacity(0.65))
+                                            .foregroundStyle(series || scheduled ? .green : .white.opacity(0.65))
                                             .frame(width: 34, height: 34)
                                             .contentShape(Circle())
                                     }
@@ -737,6 +767,66 @@ struct ChannelPreviewSheet: View {
                                 if index < upcomingPrograms.count - 1 {
                                     Divider().background(Color.white.opacity(0.06))
                                 }
+                            }
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.black.opacity(0.35))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+                        )
+                    }
+
+                    // Shows that aired and the provider still keeps.
+                    if !earlierPrograms.isEmpty {
+                        let shown = showAllEarlier ? earlierPrograms : Array(earlierPrograms.prefix(5))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("EARLIER")
+                                .font(.system(size: 11, weight: .black))
+                                .kerning(1)
+                                .foregroundStyle(.white.opacity(0.4))
+                                .padding(.bottom, 8)
+
+                            ForEach(Array(shown.enumerated()), id: \.element.id) { index, prog in
+                                Button { playEarlier(prog) } label: {
+                                    HStack(spacing: 12) {
+                                        Text(rowTime(prog.start))
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundStyle(.white.opacity(0.55))
+                                            .lineLimit(1)
+                                            .fixedSize()
+                                            .frame(minWidth: 70, alignment: .leading)
+                                        Text(prog.title)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.85))
+                                            .lineLimit(1)
+                                        Spacer(minLength: 8)
+                                        Image(systemName: "play.circle")
+                                            .font(.system(size: 17, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.65))
+                                            .frame(width: 34, height: 34)
+                                    }
+                                    .padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                if index < shown.count - 1 {
+                                    Divider().background(Color.white.opacity(0.06))
+                                }
+                            }
+                            if earlierPrograms.count > 5 {
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.2)) { showAllEarlier.toggle() }
+                                } label: {
+                                    Text(showAllEarlier ? "Show less" : "Show all \(earlierPrograms.count)")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.7))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.top, 10)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                         .padding(14)
@@ -774,6 +864,24 @@ struct ChannelPreviewSheet: View {
             .accessibilityIdentifier("previewPlayButton")
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
+        }
+        .confirmationDialog(recordChoice?.title ?? "", isPresented: Binding(
+            get: { recordChoice != nil }, set: { if !$0 { recordChoice = nil } }),
+                            titleVisibility: .visible, presenting: recordChoice) { prog in
+            if !isScheduled(prog) {
+                Button("Record This Episode") { recordOnce(prog) }
+            }
+            if let series = SeriesRecorder.shared.series(for: prog.title, channel: channel) {
+                Button("Stop Recording Series", role: .destructive) { SeriesRecorder.shared.remove(series.id) }
+            } else {
+                Button("Record Series") {
+                    ChannelViewModel.shared.triggerNotificationHaptic(.success)
+                    SeriesRecorder.shared.add(prog, channel: channel)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("A series records every new episode on \(channel.name).")
         }
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])

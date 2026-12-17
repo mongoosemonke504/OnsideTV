@@ -1060,7 +1060,7 @@ class ScoreViewModel: ObservableObject {
             .union(GameActivityManager.shared.finishedGameIDs)
     }
 
-    private func followedGames() -> [(game: ESPNEvent, sport: SportType)] {
+    func followedGames() -> [(game: ESPNEvent, sport: SportType)] {
         let racing = isFavoriteLeague(sport: .f1, leagueLabel: nil)
             || favoriteTeamIDs.contains { $0.hasPrefix(SportType.f1.rawValue + "|") }
         let picked = pickedGameIDs
