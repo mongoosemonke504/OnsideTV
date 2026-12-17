@@ -71,6 +71,7 @@ enum BackupService {
         GameAlerts.startingKey, GameAlerts.scoringKey, GameAlerts.finalKey, GameAlerts.keepAwakeKey,
         AutoRecorder.teamsKey, AutoRecorder.keepKey,
         HiddenScores.allKey, HiddenScores.revealedKey,
+        AllGamesActivity.switchKey, SeriesRecorder.key, SeriesRecorder.skippedKey,
         // Playback and looks
         "autoBuffer", "bufferTime", "suppressSecondConnectionWarning", "showSupportPopup",
         "customAccentHex", "accentColor", "featuredGlowStrength", "viewMode",

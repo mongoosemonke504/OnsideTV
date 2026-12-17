@@ -81,6 +81,7 @@ struct RecordingsView: View {
     @State private var newNameInput = ""
     @State private var showManageScheduled = false
     @State private var showAutoRecord = false
+    @State private var showSeries = false
     @ObservedObject private var autoRecorder = AutoRecorder.shared
     @State private var navigateToCategoryView = false
     /// The recording whose red dot was tapped, awaiting the stop confirmation.
@@ -181,6 +182,7 @@ struct RecordingsView: View {
                         .background(ScrollOffsetProbe(space: "recScroll", id: "rec"))
                     storageCard
                     autoRecordCard
+                    seriesCard
                     nowRecordingSection
                     // Single "Recently Recorded" section — tapping header opens
                     // the per-category breakdown page.
@@ -308,6 +310,7 @@ struct RecordingsView: View {
             ManageScheduledView()
         }
         .sheet(isPresented: $showAutoRecord) { AutoRecordView() }
+        .sheet(isPresented: $showSeries) { SeriesRecordingsView() }
         // One tap on the dot asks; a stop can't be undone, and the dot sits
         // where a thumb lands.
         .confirmationDialog("Stop recording \(stopRequest?.displayName ?? "")?",
@@ -437,6 +440,35 @@ struct RecordingsView: View {
                     Text(autoRecorder.teams.isEmpty
                          ? "Record every game your teams play"
                          : autoRecorder.teams.map(\.name).joined(separator: ", "))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+            .padding(16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(GlassEffect(cornerRadius: 16, isSelected: false, accentColor: nil))
+    }
+
+    private var seriesCard: some View {
+        Button { showSeries = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "square.stack.3d.down.right")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Series")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(SeriesRecorder.shared.series.isEmpty
+                         ? "Record every new episode of a show"
+                         : "\(SeriesRecorder.shared.series.count) show\(SeriesRecorder.shared.series.count == 1 ? "" : "s")")
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.65))
                         .lineLimit(1)

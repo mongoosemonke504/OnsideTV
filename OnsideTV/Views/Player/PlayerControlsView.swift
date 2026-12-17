@@ -59,7 +59,16 @@ struct PlayerControlsView: View {
             // exists in portrait, so we force the flag false there. In all
             // other cases the actual geometry is authoritative.
             let isLandscape = isInlineMode ? false : (geo.size.width > geo.size.height)
-            let currentProg = viewModel?.getCurrentProgram(for: channel)
+            // Watching an earlier show: that show, not what's on now.
+            let currentProg: EPGProgram? = {
+                if let start = timeshiftStartTime {
+                    let moment = start.addingTimeInterval(max(playerManager.currentTime, 0))
+                    if let shown = viewModel?.program(for: channel, at: moment) ?? CatchupService.shared.show(on: channel, at: moment)?.asProgram {
+                        return shown
+                    }
+                }
+                return viewModel?.getCurrentProgram(for: channel)
+            }()
             let isRecording = recordingManager.isRecording(channelName: channel.name)
             let isTrulyLive: Bool = {
                 if isScrubbing { return false }
@@ -394,6 +403,19 @@ struct PlayerControlsView: View {
 
                                 if !isInlineMode {
                                 HStack(spacing: 8) {
+                                    if !isRecordingPlayback, CatchupService.shared.isAvailable(channel), let live = viewModel?.getCurrentProgram(for: channel) {
+                                        Button(action: {
+                                            ChannelViewModel.shared.triggerSelectionHaptic()
+                                            handleTimeshift(to: live.start, program: live)
+                                        }) {
+                                            Image(systemName: "backward.end.fill")
+                                                .font(.caption.bold())
+                                                .frame(width: 44, height: 40)
+                                                .modifier(GlassEffect(cornerRadius: 20, isSelected: true, accentColor: nil))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Start Over")
+                                    }
                                     if !isRecordingPlayback {
                                         
                                         Button(action: {
@@ -541,6 +563,9 @@ struct PlayerControlsView: View {
             if timeshiftStartTime == nil {
                 timeshiftStartTime = playerManager.currentTimeshiftStartDate
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nebuloCatchupStarted)) { note in
+            if let start = note.object as? Date { timeshiftStartTime = start }
         }
     }
     

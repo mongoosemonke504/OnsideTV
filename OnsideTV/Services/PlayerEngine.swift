@@ -122,6 +122,7 @@ public class PlayerEngine: NSObject, ObservableObject {
     
     public var currentTimeshiftStartDate: Date? {
         guard let url = currentURL else { return nil }
+        if let known = CatchupService.shared.start(of: url) { return known }
         let urlString = url.absoluteString
         if let range = urlString.range(of: "\\d{4}-\\d{2}-\\d{2}:\\d{2}-\\d{2}", options: .regularExpression) {
             let dateString = String(urlString[range])

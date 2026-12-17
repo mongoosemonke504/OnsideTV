@@ -52,7 +52,11 @@ final class LiveScoreKeepAlive: NSObject, CLLocationManagerDelegate {
 
     /// On the way out, not once out: it has to be started while the app is
     /// still in front.
-    @objc private func leaving() { start() }
+    @objc private func leaving() {
+        // First, so the games on it count.
+        AllGamesActivity.shared.appLeaving()
+        start()
+    }
 
     @objc private func returned() {
         stop()

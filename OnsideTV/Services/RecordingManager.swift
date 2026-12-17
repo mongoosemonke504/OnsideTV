@@ -284,7 +284,7 @@ class RecordingManager: NSObject, ObservableObject {
         }
     }
     
-    func scheduleRecording(channel: StreamChannel, startTime: Date, endTime: Date, programTitle: String? = nil, programDescription: String? = nil, category: Recording.RecordingCategory = .other, gameID: String? = nil, autoTeam: String? = nil) {
+    func scheduleRecording(channel: StreamChannel, startTime: Date, endTime: Date, programTitle: String? = nil, programDescription: String? = nil, category: Recording.RecordingCategory = .other, gameID: String? = nil, autoTeam: String? = nil, seriesID: UUID? = nil, episode: String? = nil) {
         let account = AccountManager.shared.accounts.first { $0.id == channel.accountID }
         var recording = Recording(
             id: UUID(),
@@ -304,6 +304,8 @@ class RecordingManager: NSObject, ObservableObject {
         recording.accountID = account?.id
         recording.gameID = gameID
         recording.autoTeam = autoTeam
+        recording.seriesID = seriesID
+        recording.episode = episode
         
         recordings.append(recording)
         saveRecordings()
@@ -510,6 +512,7 @@ class RecordingManager: NSObject, ObservableObject {
 
     func deleteRecording(_ recording: Recording, byUser: Bool = true) {
         if byUser, recording.autoTeam != nil, let game = recording.gameID { AutoRecorder.shared.skip(game) }
+        if byUser, recording.seriesID != nil { SeriesRecorder.shared.skip(recording) }
 
         if activeRecorders[recording.id] != nil {
             stopRecording(recording.id)

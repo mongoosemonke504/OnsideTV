@@ -154,10 +154,14 @@ struct OnsideTVApp: App {
                     BackgroundManager.shared.refreshLiveActivities = { [scoreViewModel] in
                         await scoreViewModel.refreshLiveActivitiesNow()
                     }
+                    SeriesRecorder.shared.startWatching()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        Task { await channelViewModel.handleAppActivation() }
+                        Task {
+                            await channelViewModel.handleAppActivation()
+                            SeriesRecorder.shared.update()
+                        }
                         // Scores stood still while the app was away. Every
                         // return, whatever screen it is on: the first thing
                         // seen shouldn't be the score from last time.
@@ -216,7 +220,7 @@ class BackgroundManager {
             .map { min($0, nextRunDate()) } ?? nextRunDate()
         // A game on the Lock Screen: ask to look again soon, so one that has
         // finished doesn't stay there until the app is next opened.
-        if !GameActivityManager.shared.trackedGameIDs.isEmpty || !GameAlerts.shared.currentGameIDs.isEmpty {
+        if !GameActivityManager.shared.trackedGameIDs.isEmpty || AllGamesActivity.shared.isRunning || !GameAlerts.shared.currentGameIDs.isEmpty {
             earliest = min(earliest, Date().addingTimeInterval(15 * 60))
         }
         quick.earliestBeginDate = earliest
@@ -233,10 +237,11 @@ class BackgroundManager {
         let work = Task {
             // Any time in the background is a chance to start one that is due.
             RecordingManager.shared.checkSchedules()
-            if !GameActivityManager.shared.trackedGameIDs.isEmpty || !GameAlerts.shared.currentGameIDs.isEmpty {
+            if !GameActivityManager.shared.trackedGameIDs.isEmpty || AllGamesActivity.shared.isRunning || !GameAlerts.shared.currentGameIDs.isEmpty {
                 await self.refreshLiveActivities?()
             }
             let result = await ChannelViewModel.shared.backgroundFetch()
+            SeriesRecorder.shared.update()
             task.setTaskCompleted(success: result != .noData)
         }
         task.expirationHandler = {

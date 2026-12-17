@@ -54,12 +54,12 @@ final class GameActivityManager: ObservableObject {
     /// for: on now, or starting within three hours. One that's tomorrow
     /// doesn't cost a night of battery.
     var currentGameIDs: Set<String> {
-        trackedGameIDs.filter { startsWithin(3 * 3600, $0) }
+        trackedGameIDs.filter { startsWithin(3 * 3600, $0) }.union(AllGamesActivity.shared.currentGameIDs)
     }
 
     /// Something is being played, or is about to be.
     var hasGameUnderWay: Bool {
-        trackedGameIDs.contains { startsWithin(5 * 60, $0) }
+        trackedGameIDs.contains { startsWithin(5 * 60, $0) } || AllGamesActivity.shared.hasGameUnderWay
     }
 
     private var activities: [String: Activity<GameActivityAttributes>] = [:]

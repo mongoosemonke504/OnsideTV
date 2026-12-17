@@ -2,12 +2,13 @@ import SwiftUI
 
 // MARK: - Tab definition
 private enum InfoTab: Int, CaseIterable {
-    case channels = 0, schedule, recordings
+    case channels = 0, schedule, catchup, recordings
 
     var title: String {
         switch self {
         case .channels:   return "Channels"
         case .schedule:   return "Schedule"
+        case .catchup:    return "Catch-up"
         case .recordings: return "Recordings"
         }
     }
@@ -15,6 +16,7 @@ private enum InfoTab: Int, CaseIterable {
         switch self {
         case .channels:   return "list.bullet"
         case .schedule:   return "calendar"
+        case .catchup:    return "clock.arrow.circlepath"
         case .recordings: return "record.circle"
         }
     }
@@ -215,6 +217,33 @@ struct PlayerInfoPanel: View {
 
     private var currentProgram: EPGProgram? { viewModel.getCurrentProgram(for: channel) }
 
+    private var hasCatchup: Bool { !isRecordingPlayback && CatchupService.shared.isAvailable(channel) }
+    private var tabs: [InfoTab] { InfoTab.allCases.filter { $0 != .catchup || hasCatchup } }
+    @State private var catchupShows: [CatchupShow] = []
+    @State private var catchupLoaded = false
+    @State private var catchupScroll = ScrollPosition()
+    /// The show whose bell was tapped: record it once or as a series.
+    @State private var recordChoice: EPGProgram?
+
+    private func recordOnce(_ prog: EPGProgram) {
+        let alreadyScheduled = recordingManager.recordings.contains {
+            $0.channelName == channel.name
+                && abs($0.startTime.timeIntervalSince(prog.start)) < 90
+                && ($0.status == .scheduled || $0.status == .recording)
+        }
+        guard !alreadyScheduled else { return }
+        ChannelViewModel.shared.triggerNotificationHaptic(.success)
+        let streamCategory = ChannelViewModel.shared.categories.first { $0.id == channel.categoryID }
+        recordingManager.scheduleRecording(
+            channel: channel,
+            startTime: max(prog.start, Date()),
+            endTime: prog.stop,
+            programTitle: prog.title,
+            programDescription: prog.description,
+            category: .guess(channel: channel, category: streamCategory, program: prog)
+        )
+    }
+
     /// What the header names: the recording, or else what is on air.
     private var headerTitle: String {
         if let recording { return recording.displayName }
@@ -372,6 +401,7 @@ struct PlayerInfoPanel: View {
         switch tab {
         case .channels:   channelsTab
         case .schedule:   scheduleTab
+        case .catchup:    catchupTab
         case .recordings: recordingsTab
         }
     }
@@ -379,7 +409,7 @@ struct PlayerInfoPanel: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabView(selection: $selectedTab) {
-                ForEach(InfoTab.allCases, id: \.self) { tab in
+                ForEach(tabs, id: \.self) { tab in
                     tabPage(for: tab)
                         .tag(tab)
                 }
@@ -397,7 +427,31 @@ struct PlayerInfoPanel: View {
         // A swipe changes this without going through `selectTab`, so the
         // re-sync hangs off the value itself rather than the tap path.
         .onChangeCompat(of: selectedTab) { _ in syncHeaderToSelectedTab() }
+        .onChangeCompat(of: channel.id) { _ in
+            if selectedTab == .catchup && !hasCatchup { selectedTab = .schedule }
+        }
         .background(Color.black)
+        .confirmationDialog(recordChoice?.title ?? "", isPresented: Binding(
+            get: { recordChoice != nil }, set: { if !$0 { recordChoice = nil } }),
+                            titleVisibility: .visible, presenting: recordChoice) { prog in
+            let series = SeriesRecorder.shared.series(for: prog.title, channel: channel)
+            let once = recordingManager.recordings.contains {
+                $0.channelName == channel.name && abs($0.startTime.timeIntervalSince(prog.start)) < 90
+                    && ($0.status == .scheduled || $0.status == .recording)
+            }
+            if !once { Button("Record This Episode") { recordOnce(prog) } }
+            if let series {
+                Button("Stop Recording Series", role: .destructive) { SeriesRecorder.shared.remove(series.id) }
+            } else {
+                Button("Record Series") {
+                    ChannelViewModel.shared.triggerNotificationHaptic(.success)
+                    SeriesRecorder.shared.add(prog, channel: channel)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("A series records every new episode on \(channel.name).")
+        }
         .sheet(isPresented: $showRecordingSheet) {
             RecordingSetupSheet(channel: channel) {
                 showRecordingSheet = false
@@ -409,7 +463,7 @@ struct PlayerInfoPanel: View {
 
     private var tabBar: some View {
         HStack(spacing: 0) {
-            ForEach(InfoTab.allCases, id: \.rawValue) { tab in
+            ForEach(tabs, id: \.rawValue) { tab in
                 Button(action: {
                     // selectTab derives the slide direction from tab order
                     // so tapping slides the same way a swipe does.
@@ -417,10 +471,15 @@ struct PlayerInfoPanel: View {
                 }) {
                     VStack(spacing: 5) {
                         HStack(spacing: 5) {
-                            Image(systemName: tab.icon)
-                                .font(.caption.weight(.semibold))
+                            // Four don't fit with their icons.
+                            if tabs.count < 4 {
+                                Image(systemName: tab.icon)
+                                    .font(.caption.weight(.semibold))
+                            }
                             Text(tab.title)
                                 .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(selectedTab == tab ? .white : Color.white.opacity(0.45))
                         .padding(.vertical, 8)
@@ -584,26 +643,22 @@ struct PlayerInfoPanel: View {
                         }
                         let alreadyScheduled = recordingManager.recordings.contains {
                             $0.channelName == channel.name
-                                && abs($0.startTime.timeIntervalSince(prog.start)) < 60
+                                && abs($0.startTime.timeIntervalSince(prog.start)) < 90
                                 && ($0.status == .scheduled || $0.status == .recording)
                         }
                         ScheduleRow(
                             program: prog,
                             isNow: isCurrentlyAiring(prog),
                             isScheduled: alreadyScheduled,
+                            onWatch: !isRecordingPlayback && CatchupService.shared.canPlay(channel, start: prog.start, stop: prog.stop) ? {
+                                ChannelViewModel.shared.triggerSelectionHaptic()
+                                CatchupService.shared.play(channel, from: prog.start, to: prog.stop)
+                            } : nil,
                             // No record bell during recording playback
                             onRecord: isRecordingPlayback ? nil : {
-                                guard !alreadyScheduled else { return }
-                                ChannelViewModel.shared.triggerNotificationHaptic(.success)
-                                let streamCategory = ChannelViewModel.shared.categories.first { $0.id == channel.categoryID }
-                                recordingManager.scheduleRecording(
-                                    channel: channel,
-                                    startTime: max(prog.start, Date()),
-                                    endTime: prog.stop,
-                                    programTitle: prog.title,
-                                    programDescription: prog.description,
-                                    category: .guess(channel: channel, category: streamCategory, program: prog)
-                                )
+                                // Once, or every new episode: asked first.
+                                ChannelViewModel.shared.triggerSelectionHaptic()
+                                recordChoice = prog
                             }
                         )
                         if idx < todaySchedule.count - 1 {
@@ -622,6 +677,63 @@ struct PlayerInfoPanel: View {
         } action: { _, scrolled in
             updateCollapse(scrolled: scrolled, from: .schedule)
         }
+    }
+
+    // MARK: - Catch-up tab
+
+    /// The last few days the provider has kept, newest first, by day.
+    private var catchupTab: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: reserve(for: .catchup))
+                if catchupShows.isEmpty {
+                    if catchupLoaded {
+                        emptyState(icon: "clock.arrow.circlepath", message: "Nothing kept on this channel yet")
+                    } else {
+                        ProgressView().tint(.white).padding(.top, 40)
+                    }
+                } else {
+                    let days = Dictionary(grouping: catchupShows) { Calendar.current.startOfDay(for: $0.start) }
+                    ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                        Text(catchupDay(day))
+                            .font(.system(size: 11, weight: .black))
+                            .kerning(1)
+                            .foregroundStyle(.white.opacity(0.4))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 18)
+                            .padding(.top, 18)
+                            .padding(.bottom, 6)
+                        ForEach(days[day] ?? []) { show in
+                            ScheduleRow(program: show.asProgram, isNow: false, onWatch: {
+                                ChannelViewModel.shared.triggerSelectionHaptic()
+                                CatchupService.shared.play(channel, from: show.start, to: show.stop)
+                            })
+                            Divider().background(Color.white.opacity(0.07)).padding(.leading, 18)
+                        }
+                    }
+                    Spacer(minLength: 32)
+                }
+            }
+        }
+        .scrollPosition($catchupScroll)
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { _, scrolled in
+            updateCollapse(scrolled: scrolled, from: .catchup)
+        }
+        .task(id: channel.id) {
+            guard hasCatchup else { return }
+            catchupLoaded = false
+            catchupShows = await CatchupService.shared.shows(for: channel)
+            catchupLoaded = true
+        }
+    }
+
+    private func catchupDay(_ day: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(day) { return "TODAY" }
+        if cal.isDateInYesterday(day) { return "YESTERDAY" }
+        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased()
     }
 
     // MARK: - Recordings tab
@@ -949,6 +1061,8 @@ private struct ScheduleRow: View {
     let program: EPGProgram
     let isNow: Bool
     var isScheduled: Bool = false
+    /// Plays it from the start, on a channel with catch-up.
+    var onWatch: (() -> Void)? = nil
     var onRecord: (() -> Void)? = nil
 
     /// True when the program has already completely aired.
@@ -993,6 +1107,22 @@ private struct ScheduleRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let watch = onWatch {
+                Button(action: {
+                    guard SwipeTapGuard.tapsAllowed else { return }
+                    watch()
+                }) {
+                    Image(systemName: isNow ? "backward.end.fill" : "play.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 36, height: 36)
+                        .background(Color.white.opacity(0.1))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isNow ? "Start Over" : "Watch")
+            }
 
             // Record button — hidden for past programs
             if !isPast, let record = onRecord {

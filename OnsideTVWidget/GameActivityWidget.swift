@@ -14,6 +14,7 @@ struct NebuloWidgetBundle: WidgetBundle {
         MyGamesWidget()
         MyTeamWidget()
         ChannelsWidget()
+        AllGamesActivityWidget()
     }
 }
 
@@ -248,21 +249,6 @@ struct LockScreenGameView: View {
                 matchupCard
             }
         }
-        .overlay(alignment: .topTrailing) { removeButton }
-    }
-
-    /// Takes the activity off the Lock Screen. A game that has ended can't be
-    /// reached in the app to turn its bell off, so this is the way out.
-    private var removeButton: some View {
-        Button(intent: EndGameActivityIntent(gameID: context.attributes.gameID)) {
-            Image(systemName: "xmark")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(.white.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
-        .padding(8)
     }
 
     /// A tournament or race weekend: the event, where it is up to, and who is

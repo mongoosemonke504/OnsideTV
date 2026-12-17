@@ -36,6 +36,9 @@ struct Recording: Identifiable, Codable, Hashable {
     /// The team whose games are all recorded, when that is why this one was.
     /// Nil for one the user set up.
     var autoTeam: String? = nil
+    /// The series it was recorded for, and which episode, when it was.
+    var seriesID: UUID? = nil
+    var episode: String? = nil
 
     // MARK: - Computed
 

@@ -11,6 +11,9 @@ nonisolated struct EPGProgram: Identifiable, Codable, Sendable {
     /// with the guide. Optional so guide caches written before this field
     /// existed still decode.
     var image: String? = nil
+    /// Which episode, when the guide says: its number, or else its own
+    /// title. Tells a repeat from a new one for series recording.
+    var episode: String? = nil
 }
 
 nonisolated struct StreamChannel: Identifiable, Codable, Hashable, Equatable, Sendable {
@@ -23,6 +26,8 @@ nonisolated struct StreamChannel: Identifiable, Codable, Hashable, Equatable, Se
     var streamURL: String; let icon: String?; var categoryID: Int; var originalName: String? = nil
     var epgID: String? = nil
     var hasArchive: Bool = false
+    /// How many days back the provider keeps, when it says.
+    var archiveDays: Int? = nil
     var originalID: Int? = nil 
     var accountID: UUID? = nil 
     
@@ -36,7 +41,7 @@ nonisolated struct StreamChannel: Identifiable, Codable, Hashable, Equatable, Se
     enum CodingKeys: String, CodingKey { 
         case id = "stream_id", name = "name", displayName = "stream_display_name", 
              streamURL = "stream_url", icon = "stream_icon", categoryID = "category_id", 
-             epgID = "epg_channel_id", tvArchive = "tv_archive",
+             epgID = "epg_channel_id", tvArchive = "tv_archive", archiveDays = "tv_archive_duration",
              originalID = "original_id_local", accountID = "account_id_local",
              width = "width", height = "height"
     }
@@ -59,6 +64,8 @@ nonisolated struct StreamChannel: Identifiable, Codable, Hashable, Equatable, Se
         } else if let archiveInt = try? c.decodeIfPresent(Int.self, forKey: .tvArchive) {
             self.hasArchive = archiveInt == 1
         }
+        if let days = try? c.decodeIfPresent(Int.self, forKey: .archiveDays) { self.archiveDays = days }
+        else if let text = try? c.decodeIfPresent(String.self, forKey: .archiveDays) { self.archiveDays = Int(text) }
         
         updateComputedProperties()
     }
@@ -71,6 +78,7 @@ nonisolated struct StreamChannel: Identifiable, Codable, Hashable, Equatable, Se
         try container.encode(categoryID, forKey: .categoryID)
         try container.encode(epgID, forKey: .epgID)
         try container.encode(hasArchive ? 1 : 0, forKey: .tvArchive)
+        try container.encodeIfPresent(archiveDays, forKey: .archiveDays)
         try container.encodeIfPresent(originalID, forKey: .originalID)
         try container.encodeIfPresent(accountID, forKey: .accountID)
         try container.encodeIfPresent(width, forKey: .width)

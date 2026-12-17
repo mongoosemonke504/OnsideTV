@@ -493,6 +493,7 @@ class ScoreViewModel: ObservableObject {
     /// the way in and would keep the old value.
     func reloadSavedSettings() {
         HiddenScores.shared.reload()
+        SeriesRecorder.shared.reload()
         pinnedGameIDs = []; hiddenScoreGameIDs = []
         favoriteTeamIDs = []; favoriteTeamOrder = []
         favoriteLeagueKeys = []; favoriteLeagueOrder = []
@@ -1031,6 +1032,7 @@ class ScoreViewModel: ObservableObject {
             .union(RecordingManager.shared.gameIDsBeingRecorded)
         GameAlerts.shared.scoresArrived(followed, hidden: hidden, reminders: reminderGameIDs)
         WidgetFeed.shared.update(followed)
+        AllGamesActivity.shared.update(followed.map(\.game))
     }
 
     func updateWidget() {

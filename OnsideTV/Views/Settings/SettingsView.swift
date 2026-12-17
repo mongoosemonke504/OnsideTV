@@ -191,6 +191,7 @@ struct PlaybackCard: View {
 
 struct SportsPreferencesCard: View {
     @ObservedObject var viewModel: ChannelViewModel
+    @AppStorage(AllGamesActivity.switchKey) private var allMyGames = false
     
     var body: some View {
         SettingsCard {
@@ -228,6 +229,17 @@ struct SportsPreferencesCard: View {
                         get: { HiddenScores.shared.hidesAll },
                         set: { ScoreViewModel.shared.setHideAllScores($0) }))
                     Text("Open a game and tap Show Score to see just that one.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(NuvioTheme.tertiaryText)
+                }
+
+                Divider().background(Color.white.opacity(0.1))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    SettingsToggle(title: "All My Games", isOn: Binding(
+                        get: { allMyGames },
+                        set: { allMyGames = $0; AllGamesActivity.shared.switchChanged() }))
+                    Text("One Lock Screen card with every game you follow, up to four. It goes up when you leave the app if one starts within three hours.")
                         .font(.system(size: 13))
                         .foregroundStyle(NuvioTheme.tertiaryText)
                 }
@@ -448,6 +460,7 @@ struct ContentManagementCard: View {
                     SettingsRow(icon: "eye.slash.fill", title: "Hidden Channels", subtitle: hiddenChannelCount > 0 ? "\(hiddenChannelCount)" : nil, iconColor: .gray)
                 }
                 .foregroundStyle(.primary)
+
             }
         }
     }

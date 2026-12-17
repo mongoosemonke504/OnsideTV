@@ -422,6 +422,9 @@ nonisolated class EPGParserDelegate: NSObject, XMLParserDelegate {
     private var currentDesc = ""
     private var currentDisplayName = ""
     private var currentImage: String?
+    private var currentSubtitle = ""
+    private var currentEpisodes: [String: String] = [:]
+    private var currentEpisodeSystem = ""
     private var inProgramme = false
     
     override init() {
@@ -445,6 +448,8 @@ nonisolated class EPGParserDelegate: NSObject, XMLParserDelegate {
             currentTitle = ""
             currentDesc = ""
             currentImage = nil
+            currentSubtitle = ""
+            currentEpisodes = [:]
             inProgramme = true
         } else if elementName == "icon" || elementName == "image", inProgramme, currentImage == nil {
             // Inside a <programme> both of these are the still for THAT show —
@@ -454,6 +459,8 @@ nonisolated class EPGParserDelegate: NSObject, XMLParserDelegate {
             // <image> may carry the URL as text rather than an attribute; that
             // case is picked up in foundCharacters.
             currentImage = attributeDict["src"]
+        } else if elementName == "episode-num", inProgramme {
+            currentEpisodeSystem = attributeDict["system"] ?? ""
         } else if elementName == "channel" {
             currentChannelID = attributeDict["id"] ?? ""
             currentDisplayName = ""
@@ -465,6 +472,10 @@ nonisolated class EPGParserDelegate: NSObject, XMLParserDelegate {
             currentTitle += string
         } else if currentElement == "desc" {
             currentDesc += string
+        } else if currentElement == "sub-title", inProgramme {
+            currentSubtitle += string
+        } else if currentElement == "episode-num", inProgramme {
+            currentEpisodes[currentEpisodeSystem, default: ""] += string
         } else if currentElement == "display-name" {
             currentDisplayName += string
         } else if currentElement == "image", inProgramme, currentImage == nil {
@@ -487,7 +498,8 @@ nonisolated class EPGParserDelegate: NSObject, XMLParserDelegate {
                 description: currentDesc.isEmpty ? nil : currentDesc.trimmingCharacters(in: .whitespacesAndNewlines),
                 start: start,
                 stop: stop,
-                image: currentImage
+                image: currentImage,
+                episode: Self.episode(numbers: currentEpisodes, subtitle: currentSubtitle)
             )
             
             if epgData[currentChannelID] == nil {
@@ -503,6 +515,22 @@ nonisolated class EPGParserDelegate: NSObject, XMLParserDelegate {
         currentElement = ""
     }
     
+    /// One name for an episode, the same at every airing: what's shown on
+    /// screen ("S02E05"), the XMLTV numbering, any other numbering, or the
+    /// episode's own title.
+    static func episode(numbers: [String: String], subtitle: String) -> String? {
+        func clean(_ text: String?) -> String? {
+            let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let onscreen = clean(numbers["onscreen"]) { return onscreen }
+        if let ns = clean(numbers["xmltv_ns"]), ns.contains(where: \.isNumber) { return "ns:" + ns.replacingOccurrences(of: " ", with: "") }
+        for key in numbers.keys.sorted() where key != "original-air-date" && key != "xmltv_ns" && key != "onscreen" {
+            if let other = clean(numbers[key]) { return key + ":" + other }
+        }
+        return clean(subtitle).map { "title:" + $0 }
+    }
+
     private func parseDate(_ string: String) -> Date? {
         let cleaned = string.trimmingCharacters(in: .whitespaces)
         

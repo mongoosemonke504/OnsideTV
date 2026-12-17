@@ -1163,6 +1163,12 @@ class ChannelViewModel: ObservableObject {
         return epgData[id]?.first { date >= $0.start && date < $0.stop }
     }
 
+    /// Everything the guide lists for a channel.
+    func schedule(for channel: StreamChannel) -> [EPGProgram] {
+        guard let id = resolvedEPGID(for: channel) else { return [] }
+        return epgData[id] ?? []
+    }
+
     func getNextProgram(for channel: StreamChannel) -> EPGProgram? {
         guard let id = resolvedEPGID(for: channel) else { return nil }
         if let cached = nextProgramCache[id] { return cached }
@@ -3397,39 +3403,7 @@ class ChannelViewModel: ObservableObject {
     }
     
     func buildTimeshiftURL(channel: StreamChannel, targetDate: Date, program: EPGProgram) async -> URL? {
-        
-        guard let original = URL(string: channel.streamURL) else { return nil }
-        let urlString = original.absoluteString
-        
-        if urlString.contains("/live/") {
-            let durationMinutes = Int(program.stop.timeIntervalSince(program.start) / 60)
-            let formatter = DateFormatter()
-            // Fixed, whatever the phone's calendar and 12/24-hour setting:
-            // the server reads this.
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.calendar = Calendar(identifier: .gregorian)
-            formatter.dateFormat = "yyyy-MM-dd:HH-mm"
-            formatter.timeZone = TimeZone(secondsFromGMT: 0)
-            let startString = formatter.string(from: targetDate)
-            
-            
-            
-            
-            
-            let newString = urlString.replacingOccurrences(of: "/live/", with: "/timeshift/")
-            if let lastSlash = newString.lastIndex(of: "/") {
-                let prefix = newString[..<lastSlash]
-                
-                
-                let idPart = newString[newString.index(after: lastSlash)...]
-                let streamID = idPart.components(separatedBy: ".").first ?? String(idPart)
-                
-                let finalURLString = "\(prefix)/\(durationMinutes)/\(startString)/\(streamID).ts"
-                return URL(string: finalURLString)
-            }
-        }
-        
-        return nil
+        await CatchupService.shared.url(for: channel, from: targetDate, to: max(program.stop, targetDate.addingTimeInterval(60)))
     }
     
     private func startSmoothingTimer() {
