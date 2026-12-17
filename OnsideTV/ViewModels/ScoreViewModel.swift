@@ -484,6 +484,7 @@ class ScoreViewModel: ObservableObject {
     /// Cleared first, because a setting that was never saved is skipped on
     /// the way in and would keep the old value.
     func reloadSavedSettings() {
+        HiddenScores.shared.reload()
         pinnedGameIDs = []; hiddenScoreGameIDs = []
         favoriteTeamIDs = []; favoriteTeamOrder = []
         favoriteLeagueKeys = []; favoriteLeagueOrder = []
@@ -611,9 +612,18 @@ class ScoreViewModel: ObservableObject {
     
     func toggleHideScore(_ id: String) {
         ChannelViewModel.shared.triggerSelectionHaptic()
-        if hiddenScoreGameIDs.contains(id) { hiddenScoreGameIDs.remove(id) } else { hiddenScoreGameIDs.insert(id) }
-        saveToCache()
+        if HiddenScores.shared.hidesAll {
+            HiddenScores.shared.toggleRevealed(id)
+        } else {
+            if hiddenScoreGameIDs.contains(id) { hiddenScoreGameIDs.remove(id) } else { hiddenScoreGameIDs.insert(id) }
+            saveToCache()
+        }
         // The Lock Screen card follows at once.
+        syncLiveActivities(complete: false)
+    }
+
+    func setHideAllScores(_ on: Bool) {
+        HiddenScores.shared.setHidesAll(on)
         syncLiveActivities(complete: false)
     }
     
@@ -1030,7 +1040,7 @@ class ScoreViewModel: ObservableObject {
             for section in sections { for game in section.games { consider(game, sport) } }
         }
         // One being recorded is meant to be watched later.
-        let hidden = hiddenScoreGameIDs.union(RecordingManager.shared.gameIDsBeingRecorded)
+        let hidden = seen.filter(HiddenScores.shared.hides).union(RecordingManager.shared.gameIDsBeingRecorded)
         GameAlerts.shared.scoresArrived(followed, hidden: hidden, reminders: reminderGameIDs)
     }
 

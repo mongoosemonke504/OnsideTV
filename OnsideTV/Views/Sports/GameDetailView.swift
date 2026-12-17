@@ -2642,13 +2642,16 @@ struct GameDetailContentView: View, Equatable {
 
     @ViewBuilder
     private var h2hSection: some View {
-        let homeForm = detail.form(homeAway: "home")
-        let awayForm = detail.form(homeAway: "away")
+        // Wins and losses here are other games' results.
+        let hidesAll = HiddenScores.shared.hidesAll
+        let homeForm = hidesAll ? [] : detail.form(homeAway: "home")
+        let awayForm = hidesAll ? [] : detail.form(homeAway: "away")
+        let series = hidesAll ? nil : detail.seasonSeriesText
         let meetings = detail.meetings
-        if !homeForm.isEmpty || !awayForm.isEmpty || !meetings.isEmpty || detail.seasonSeriesText != nil {
+        if !homeForm.isEmpty || !awayForm.isEmpty || !meetings.isEmpty || series != nil {
             sectionCard("Head to Head") {
                 VStack(spacing: 12) {
-                    if let series = detail.seasonSeriesText {
+                    if let series {
                         Text(series)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.85))
@@ -2678,7 +2681,8 @@ struct GameDetailContentView: View, Equatable {
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                     Spacer()
-                                    Text("\(meeting.awayAbbrev) \(meeting.awayTeamDisplayScore) – \(meeting.homeTeamDisplayScore) \(meeting.homeAbbrev)")
+                                    let isHidden = HiddenScores.shared.hides(meeting.id)
+                                    Text("\(meeting.awayAbbrev) \(isHidden ? "?" : meeting.awayTeamDisplayScore) – \(isHidden ? "?" : meeting.homeTeamDisplayScore) \(meeting.homeAbbrev)")
                                         .font(.system(size: 13, weight: .bold, design: .rounded))
                                 }
                             }

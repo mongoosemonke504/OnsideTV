@@ -70,6 +70,7 @@ enum BackupService {
         "renamedSportTabs", "collapsedSportSections",
         GameAlerts.startingKey, GameAlerts.scoringKey, GameAlerts.finalKey, GameAlerts.keepAwakeKey,
         AutoRecorder.teamsKey, AutoRecorder.keepKey,
+        HiddenScores.allKey, HiddenScores.revealedKey,
         // Playback and looks
         "autoBuffer", "bufferTime", "suppressSecondConnectionWarning", "showSupportPopup",
         "customAccentHex", "accentColor", "featuredGlowStrength", "viewMode",

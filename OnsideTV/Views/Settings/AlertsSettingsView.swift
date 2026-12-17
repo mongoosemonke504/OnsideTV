@@ -67,6 +67,9 @@ struct AlertsSettingsView: View {
                     }
 
                     SettingsCard { AlertToggles() }
+                    if HiddenScores.shared.hidesAll {
+                        note("Hide All Scores is on, so you'll be told when a game starts and finishes, but not the score.")
+                    }
                     note("For your favorite teams, and any game you pin, tap the bell on, or start a Live Activity for. You won't get score alerts for a game while you're watching it, because streams run behind.")
 
                     SettingsCard {

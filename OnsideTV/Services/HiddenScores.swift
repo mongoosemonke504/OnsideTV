@@ -13,11 +13,43 @@ final class HiddenScores {
     static let shared = HiddenScores()
 
     /// Kept in step by `ScoreViewModel.hiddenScoreGameIDs`, which saves it.
-    var ids: Set<String> = []
+    var ids: Set<String> = [] { didSet { version += 1 } }
+    /// Every game, except the ones shown one at a time since.
+    private(set) var hidesAll = false { didSet { version += 1 } }
+    private var revealed: [String] = [] { didSet { version += 1 } }
+    /// Moves with any change, for work that has to be done again after one.
+    private(set) var version = 0
 
-    private init() {}
+    static let allKey = "hideAllScores"
+    static let revealedKey = "revealedScoreGameIDs"
 
-    func hides(_ gameID: String) -> Bool { ids.contains(gameID) }
+    private init() { reload() }
+
+    func reload() {
+        hidesAll = UserDefaults.standard.bool(forKey: Self.allKey)
+        revealed = UserDefaults.standard.stringArray(forKey: Self.revealedKey) ?? []
+    }
+
+    func hides(_ gameID: String) -> Bool { hidesAll ? !revealed.contains(gameID) : ids.contains(gameID) }
+
+    func setHidesAll(_ on: Bool) {
+        hidesAll = on
+        // Turned on again later, it starts from everything hidden.
+        revealed = []
+        save()
+    }
+
+    /// One game, while all the others are hidden.
+    func toggleRevealed(_ gameID: String) {
+        if revealed.contains(gameID) { revealed.removeAll { $0 == gameID } }
+        else { revealed = (revealed + [gameID]).suffix(300) }
+        save()
+    }
+
+    private func save() {
+        UserDefaults.standard.set(hidesAll, forKey: Self.allKey)
+        UserDefaults.standard.set(revealed, forKey: Self.revealedKey)
+    }
 
     func shown(_ game: ESPNEvent) -> ESPNEvent {
         guard hides(game.id) else { return game }

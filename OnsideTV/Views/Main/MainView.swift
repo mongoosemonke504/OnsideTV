@@ -2157,7 +2157,7 @@ struct StandardLayout: SwiftUI.View {
                     .task(id: scoreViewModel.favoriteTeamIDs) {
                         favHeader = computeFavoriteHeader()
                     }
-                    .task(id: scoreViewModel.hiddenScoreGameIDs) {
+                    .task(id: HiddenScores.shared.version) {
                         favHeader = computeFavoriteHeader()
                     }
                     // Read the scroll offset directly instead of routing it
@@ -3703,7 +3703,7 @@ struct LiveGameContextMenuModifier: ViewModifier {
             let (h, a) = game.searchTerms
             let sport = scoreViewModel.sportType(for: game)
             let isPinned = scoreViewModel.pinnedGameIDs.contains(game.id)
-            let isScoreHidden = scoreViewModel.hiddenScoreGameIDs.contains(game.id)
+            let isScoreHidden = HiddenScores.shared.hides(game.id)
 
             if sport == .f1 {
                 Button {

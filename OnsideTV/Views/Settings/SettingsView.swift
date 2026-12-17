@@ -220,6 +220,17 @@ struct SportsPreferencesCard: View {
                     .pickerStyle(.menu)
                     .tint(.white.opacity(0.7))
                 }
+
+                Divider().background(Color.white.opacity(0.1))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    SettingsToggle(title: "Hide All Scores", isOn: Binding(
+                        get: { HiddenScores.shared.hidesAll },
+                        set: { ScoreViewModel.shared.setHideAllScores($0) }))
+                    Text("Open a game and tap Show Score to see just that one.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(NuvioTheme.tertiaryText)
+                }
             }
             .padding()
         }

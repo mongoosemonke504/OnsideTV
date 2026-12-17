@@ -1073,7 +1073,7 @@ private struct GameScoreButton: View {
         // rather than re-reading inside each Label closure (which would all
         // trigger fresh dependency tracking).
         let isPinned     = scoreViewModel.pinnedGameIDs.contains(game.id)
-        let isScoreHidden = scoreViewModel.hiddenScoreGameIDs.contains(game.id)
+        let isScoreHidden = HiddenScores.shared.hides(game.id)
         let isReminderSet = scoreViewModel.reminderGameIDs.contains(game.id)
         let (h, a) = game.searchTerms
 
