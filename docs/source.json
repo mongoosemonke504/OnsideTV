@@ -21,6 +21,14 @@
       ],
       "versions": [
         {
+          "version": "3.3.0",
+          "date": "2026-12-18T02:01:31Z",
+          "size": 54684638,
+          "minOSVersion": "26.0",
+          "downloadURL": "https://github.com/mongoosemonke504/OnsideTV/releases/download/V3.3.0/OnsideTV_V3.3.0.ipa",
+          "localizedDescription": "Auto-record your teams, series recording, catch-up, game alerts, All My Games on the Lock Screen, Hide All Scores, new widgets (including Big Score for StandBy and Standings), Siri and Control Center, reminders for any show, Fix Guide, favorite folders, backup and restore, and Spanish, Portuguese and French."
+        },
+        {
           "version": "3.2.1",
           "date": "2026-12-16T04:49:53Z",
           "size": 53628329,
