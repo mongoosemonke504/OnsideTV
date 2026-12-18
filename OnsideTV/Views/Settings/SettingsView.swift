@@ -468,6 +468,7 @@ struct ContentManagementCard: View {
 
 struct SupportCard: View {
     @AppStorage("showSupportPopup") private var showSupportPopup = true
+    @State private var showBugReport = false
 
     var body: some View {
         SettingsCard {
@@ -478,6 +479,13 @@ struct SupportCard: View {
                 
                 Divider().background(Color.white.opacity(0.1)).padding(.leading, 16)
                 
+                Button(action: { showBugReport = true }) {
+                    SettingsRow(icon: "ladybug.fill", title: "Report a Bug", subtitle: "Opens a report on GitHub")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .sheet(isPresented: $showBugReport) { BugReportView() }
+
                 Button(action: { UIApplication.shared.open(URL(string: "https://discord.gg/msq2tcd5Rg")!) }) {
                     SettingsRow(icon: "bubble.left.and.bubble.right.fill", title: "Join Discord", iconColor: Color(hex: "#5865F2") ?? .blue)
                 }
@@ -647,11 +655,11 @@ struct SettingsRow: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.primary)
                 if let sub = subtitle {
-                    Text(sub)
+                    Text(L(sub))
                         .font(.footnote)
                         .foregroundStyle(NuvioTheme.secondaryText)
                 }
@@ -677,7 +685,7 @@ struct SettingsToggle: View {
     
     var body: some View {
         HStack {
-            Text(title)
+            Text(L(title))
                 .font(.body)
                 .foregroundStyle(.primary)
             Spacer()
@@ -831,7 +839,7 @@ struct HomeLayoutSettingsView: View {
                                 .foregroundStyle(section.isSpotlight ? accentColor : .white.opacity(0.55))
                                 .frame(width: 26)
 
-                            Text(section.title)
+                            Text(L(section.title))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
 

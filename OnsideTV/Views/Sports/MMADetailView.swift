@@ -582,7 +582,7 @@ struct MMADetailContentView: View {
                         HStack(spacing: 6) {
                             taleValue(row.awayText, color: Self.blueCorner, best: row.better == .away)
                                 .frame(width: 96, alignment: .leading)
-                            Text(row.label)
+                            Text(L(row.label))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.65))
                                 .multilineTextAlignment(.center)
@@ -610,7 +610,7 @@ struct MMADetailContentView: View {
     }
 
     private func taleValue(_ text: String, color: Color, best: Bool) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 12, weight: best ? .heavy : .semibold, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)

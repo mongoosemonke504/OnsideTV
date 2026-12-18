@@ -494,6 +494,8 @@ class ScoreViewModel: ObservableObject {
     func reloadSavedSettings() {
         HiddenScores.shared.reload()
         SeriesRecorder.shared.reload()
+        ShowReminders.shared.rescheduleAll()
+        FavoriteFolders.shared.reload()
         pinnedGameIDs = []; hiddenScoreGameIDs = []
         favoriteTeamIDs = []; favoriteTeamOrder = []
         favoriteLeagueKeys = []; favoriteLeagueOrder = []
@@ -654,8 +656,8 @@ class ScoreViewModel: ObservableObject {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
                 guard granted else { return }
                 let content = UNMutableNotificationContent()
-                content.title = "Game Starting Soon"
-                content.body = "\(game.shortName) is about to start!"
+                content.title = String(localized: "Game Starting Soon")
+                content.body = String(localized: "\(game.shortName) is about to start!")
                 content.sound = .default
                 content.interruptionLevel = .timeSensitive
                 content.userInfo = ["gameID": game.id]

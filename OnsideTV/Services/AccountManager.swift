@@ -212,13 +212,13 @@ enum PlaylistValidator {
         var errorDescription: String? {
             switch self {
             case .badURL:
-                return "That doesn't look like a valid address. Check the server URL and try again."
+                return String(localized: "That doesn't look like a valid address. Check the server URL and try again.")
             case .unreachable:
-                return "Couldn't reach that server. Check the address and your connection."
+                return String(localized: "Couldn't reach that server. Check the address and your connection.")
             case .rejected:
-                return "The server rejected those details. Check the username and password."
+                return String(localized: "The server rejected those details. Check the username and password.")
             case .empty:
-                return "Connected, but the playlist has no channels in it. Check the details with your provider."
+                return String(localized: "Connected, but the playlist has no channels in it. Check the details with your provider.")
             }
         }
     }

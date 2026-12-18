@@ -1220,7 +1220,7 @@ private struct GameContextPreview: View {
                 }
                 let detail = game.scheduleAwareDetail.trimmingCharacters(in: .whitespaces)
                 if !detail.isEmpty {
-                    Text(detail)
+                    Text(L(detail))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -1297,7 +1297,7 @@ struct AllLiveSportsView: View {
         if !groups.isEmpty {
             let total = groups.reduce(0) { $0 + $1.games.count }
             HStack(spacing: 10) {
-                Text(title)
+                Text(L(title))
                     .font(.title2.bold())
                     .foregroundStyle(.primary)
                 Text("\(total)")
@@ -1476,11 +1476,11 @@ struct AllLiveSportsView: View {
                         Spacer(minLength: 0)
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(title)
+                            Text(L(title))
                                 .font(.title2.weight(.bold))
                                 .foregroundStyle(.white)
                                 .lineLimit(2)
-                            Text(subtitle)
+                            Text(L(subtitle))
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.white.opacity(0.85))
                                 .lineLimit(1)
@@ -1604,7 +1604,7 @@ struct ManualSelectionSheet: View {
                                     .cornerRadius(4)
                             }
                             if let live = viewModel.getCurrentProgram(for: channel) {
-                                Text(live.title).font(.caption).foregroundColor(.secondary)
+                                Text(L(live.title)).font(.caption).foregroundColor(.secondary)
                             }
                         }
                         Spacer(); Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(accentColor)
@@ -1860,7 +1860,7 @@ struct ScoreRow: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Capsule().fill(Color.white.opacity(0.14)))
-                    Text(session.detail)
+                    Text(L(session.detail))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(session.state == "in" ? .red : .secondary)
                         .lineLimit(1)

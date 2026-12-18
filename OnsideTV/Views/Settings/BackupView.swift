@@ -63,7 +63,7 @@ struct BackupView: View {
                             field("Type it again", text: $confirmation, field: .confirmation)
 
                             if let problem {
-                                Text(problem)
+                                Text(L(problem))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(.red)
                             }
@@ -89,7 +89,7 @@ struct BackupView: View {
                         }
                         .padding(16)
                     }
-                    Text(footnote)
+                    Text(L(footnote))
                         .font(.system(size: 13))
                         .foregroundStyle(NuvioTheme.tertiaryText)
                         .padding(.horizontal, 4)
@@ -153,7 +153,7 @@ struct BackupView: View {
     }
 
     private func field(_ prompt: String, text: Binding<String>, field: Field) -> some View {
-        SecureField("", text: text, prompt: Text(prompt).foregroundStyle(NuvioTheme.tertiaryText))
+        SecureField("", text: text, prompt: Text(L(prompt)).foregroundStyle(NuvioTheme.tertiaryText))
             .font(.system(size: 16))
             .foregroundStyle(.white)
             .textInputAutocapitalization(.never)

@@ -10,7 +10,7 @@ struct EmptyStateView: View {
             Image(systemName: systemImage)
                 .font(.largeTitle)
                 .foregroundColor(.gray)
-            Text(title)
+            Text(L(title))
                 .font(.headline)
                 .foregroundColor(.gray)
             if let description = description {

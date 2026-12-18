@@ -251,7 +251,7 @@ class RecordingManager: NSObject, ObservableObject {
                     RecordingAlerts.clear(rec.id)
                 } else if rec.startTime <= now {
                     if rec.autoTeam != nil, Self.freeSpace < AutoRecordRules.spaceToStart {
-                        failRecording(rec, reason: "Not enough storage")
+                        failRecording(rec, reason: String(localized: "Not enough storage"))
                         RecordingAlerts.clear(rec.id)
                         RecordingAlerts.noSpaceToStart(rec)
                     } else {
@@ -327,7 +327,7 @@ class RecordingManager: NSObject, ObservableObject {
         RecordingAlerts.recordingStarted(recording)
         
         guard let address = playableURL(for: recording), let url = URL(string: address) else {
-            failRecording(recording, reason: "Invalid URL")
+            failRecording(recording, reason: String(localized: "Invalid URL"))
             return
         }
 

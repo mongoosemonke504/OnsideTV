@@ -18,11 +18,11 @@ enum RecordingAlerts {
     /// Set when a recording is scheduled.
     static func schedule(for recording: Recording) {
         let name = recording.displayName
-        add(id("soon", recording.id), title: "Recording starts in 2 minutes",
-            body: "Open Onside TV so it can record \(name).",
+        add(id("soon", recording.id), title: String(localized: "Recording starts in 2 minutes"),
+            body: String(localized: "Open Onside TV so it can record \(name)."),
             at: recording.startTime.addingTimeInterval(-headsUpLead))
-        add(id("late", recording.id), title: "Recording hasn't started",
-            body: "Open Onside TV to record the rest of \(name).",
+        add(id("late", recording.id), title: String(localized: "Recording hasn't started"),
+            body: String(localized: "Open Onside TV to record the rest of \(name)."),
             at: recording.startTime.addingTimeInterval(60))
     }
 
@@ -39,19 +39,19 @@ enum RecordingAlerts {
     static func stillRecording(_ recording: Recording) {
         let at = Date().addingTimeInterval(180)
         guard at < recording.endTime else { return remove([id("stalled", recording.id)]) }
-        add(id("stalled", recording.id), title: "Recording may have stopped",
-            body: "Open Onside TV to keep recording \(recording.displayName).", at: at)
+        add(id("stalled", recording.id), title: String(localized: "Recording may have stopped"),
+            body: String(localized: "Open Onside TV to keep recording \(recording.displayName)."), at: at)
     }
 
     static func storageFull(_ recording: Recording) {
-        add(id("full", recording.id), title: "Recording stopped",
-            body: "There's no storage left for \(recording.displayName). What it got so far is saved.",
+        add(id("full", recording.id), title: String(localized: "Recording stopped"),
+            body: String(localized: "There's no storage left for \(recording.displayName). What it got so far is saved."),
             at: Date().addingTimeInterval(1))
     }
 
     static func noSpaceToStart(_ recording: Recording) {
-        add(id("full", recording.id), title: "Game not recorded",
-            body: "Your iPhone is too full to record \(recording.displayName).",
+        add(id("full", recording.id), title: String(localized: "Game not recorded"),
+            body: String(localized: "Your iPhone is too full to record \(recording.displayName)."),
             at: Date().addingTimeInterval(1))
     }
 

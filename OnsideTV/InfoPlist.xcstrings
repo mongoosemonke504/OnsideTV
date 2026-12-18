@@ -1,0 +1,35 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "NSLocationWhenInUseUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets live scores keep updating on your Lock Screen while a game you follow is on. Your location is never saved or shared."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que los resultados en vivo sigan actualizándose en tu pantalla bloqueada mientras se juega un partido que sigues. Tu ubicación nunca se guarda ni se comparte."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que os placares ao vivo continuem atualizando na Tela Bloqueada durante um jogo que você acompanha. Sua localização nunca é salva nem compartilhada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permet aux scores en direct de continuer à se mettre à jour sur l’écran verrouillé pendant un match que vous suivez. Votre position n’est jamais enregistrée ni partagée."
+          }
+        }
+      }
+    }
+  }
+}

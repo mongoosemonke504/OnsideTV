@@ -318,7 +318,7 @@ struct TennisDetailContentView: View {
                             .font(.system(size: 9, weight: .black))
                             .foregroundStyle(.tertiary)
                     }
-                    Text(statusLine)
+                    Text(L(statusLine))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(isLive ? .red : .secondary)
                         .multilineTextAlignment(.center)
@@ -538,7 +538,7 @@ struct TennisDetailContentView: View {
 
     private func resultSection(_ note: String) -> some View {
         sectionCard("Result") {
-            Text(note)
+            Text(L(note))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.9))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -567,7 +567,7 @@ struct TennisDetailContentView: View {
                 Text(away ?? "–")
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(label)
+                Text(L(label))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.8))
                     .frame(maxWidth: .infinity)
@@ -604,10 +604,10 @@ struct TennisDetailContentView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 14, weight: .semibold))
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(L(subtitle))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }

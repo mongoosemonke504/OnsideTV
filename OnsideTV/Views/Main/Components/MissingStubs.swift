@@ -142,6 +142,7 @@ struct SearchView: View {
     /// The Coming Up row whose options are open.
     @State private var airingChoice: UpcomingAiring?
     @ObservedObject private var recordingManager = RecordingManager.shared
+    @ObservedObject private var showReminders = ShowReminders.shared
 
     private func rankFavoritables() {
         guard let svm = scoreViewModel else {
@@ -469,6 +470,11 @@ struct SearchView: View {
                     SeriesRecorder.shared.add(airing.program, channel: airing.channel)
                 }
             }
+            if ShowReminders.shared.isSet(airing.program, on: airing.channel) {
+                Button("Cancel Reminder") { ShowReminders.shared.remove(airing.program, on: airing.channel) }
+            } else {
+                Button("Remind Me When It Starts") { ShowReminders.shared.add(airing.program, on: airing.channel) }
+            }
             Button("Watch \(airing.channel.name) Now") { playAction(airing.channel) }
             Button("Cancel", role: .cancel) {}
         } message: { airing in
@@ -532,7 +538,7 @@ struct SearchView: View {
                         Button {
                             setScope(s)
                         } label: {
-                            Text(s.rawValue)
+                            Text(L(s.rawValue))
                                 .font(.subheadline.bold())
                                 .padding(.vertical, 10)
                                 .padding(.horizontal, 18)
@@ -653,7 +659,7 @@ struct SearchView: View {
     /// Section header for the search page (20pt inset to match the page's own
     /// padding).
     private func searchHeader(_ title: String, inset: CGFloat = 20) -> some View {
-        Text(title)
+        Text(L(title))
             .font(NuvioTheme.sectionTitleFont)
             .foregroundStyle(.white)
             .lineLimit(1)
@@ -958,10 +964,17 @@ struct SearchView: View {
             HStack(spacing: 12) {
                 channelIcon(airing.channel, size: 44, cornerRadius: 10)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(airing.program.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(airing.program.title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        if showReminders.isSet(airing.program, on: airing.channel) {
+                            Image(systemName: "bell.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.yellow)
+                        }
+                    }
                     Text(Self.airingTime(airing.program))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
@@ -1049,7 +1062,7 @@ struct SearchView: View {
 
     private func section(title: String, channels: [StreamChannel]) -> some View {
         LazyVStack(alignment: .leading, spacing: 4) {
-            Text(title)
+            Text(L(title))
                 .font(.title3.weight(.bold))
                 .foregroundStyle(.white)
             ForEach(channels) { channel in

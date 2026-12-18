@@ -1262,7 +1262,7 @@ struct GameDetailContentView: View, Equatable {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(statusText)
+                Text(L(statusText))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(live ? .red : .secondary)
                     .lineLimit(1)
@@ -1305,7 +1305,7 @@ struct GameDetailContentView: View, Equatable {
                         }
                     }
                     if let subline = compactStatusSubline {
-                        Text(subline)
+                        Text(L(subline))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
                     }
@@ -1661,7 +1661,7 @@ struct GameDetailContentView: View, Equatable {
                     .lineLimit(1)
             }
 
-            Text(statusText)
+            Text(L(statusText))
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(live ? .red : .secondary)
                 .lineLimit(1)
@@ -1704,7 +1704,7 @@ struct GameDetailContentView: View, Equatable {
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                     }
-                    Text(detail.statusDetail)
+                    Text(L(detail.statusDetail))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(detail.statusState == "in" ? .red : .secondary)
                         .multilineTextAlignment(.center)
@@ -1779,7 +1779,7 @@ struct GameDetailContentView: View, Equatable {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "play.fill")
-                    Text(watchButtonTitle)
+                    Text(L(watchButtonTitle))
                     if let network = request.game.broadcastName {
                         Text(network)
                             .font(.system(size: 11, weight: .black))
@@ -1906,7 +1906,7 @@ struct GameDetailContentView: View, Equatable {
 
     private func situationPlayerChip(role: String, name: String, color: Color) -> some View {
         HStack(spacing: 7) {
-            Text(role)
+            Text(L(role))
                 .font(.system(size: 10, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(width: 24, height: 18)
@@ -2011,7 +2011,7 @@ struct GameDetailContentView: View, Equatable {
                 HStack {
                     momentumLegend(detail.awaySide)
                     Spacer()
-                    Text(caption)
+                    Text(L(caption))
                         .font(.system(size: 10, weight: .black))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -2097,7 +2097,7 @@ struct GameDetailContentView: View, Equatable {
                 Text(bar.awayText)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                 Spacer()
-                Text(bar.label)
+                Text(L(bar.label))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.8))
                 Spacer()
@@ -2211,7 +2211,7 @@ struct GameDetailContentView: View, Equatable {
                 .font(.system(size: 14, weight: .semibold))
                 .lineLimit(1)
             if let detailText = entry.detailText {
-                Text(detailText)
+                Text(L(detailText))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -2622,7 +2622,7 @@ struct GameDetailContentView: View, Equatable {
                             Text(leader.name)
                                 .font(.system(size: 14, weight: .semibold))
                                 .lineLimit(1)
-                            Text(leader.category)
+                            Text(L(leader.category))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.secondary)
                         }
@@ -2751,7 +2751,7 @@ struct GameDetailContentView: View, Equatable {
                     HStack(spacing: 8) {
                         compareValue(row.awayText, side: detail.awaySide, best: row.better == .away)
                             .frame(width: 84, alignment: .leading)
-                        Text(row.label)
+                        Text(L(row.label))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.7))
                             .multilineTextAlignment(.center)
@@ -2793,7 +2793,7 @@ struct GameDetailContentView: View, Equatable {
     }
 
     private func compareValue(_ text: String, side: GDTeamSide, best: Bool) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 14, weight: best ? .heavy : .semibold, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)
@@ -2839,7 +2839,7 @@ struct GameDetailContentView: View, Equatable {
                         }
                     }
                     Spacer()
-                    Text(item.status)
+                    Text(L(item.status))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(injuryColor(item.status))
                 }
@@ -2908,10 +2908,10 @@ struct GameDetailContentView: View, Equatable {
                 .foregroundStyle(.secondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 14, weight: .semibold))
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(L(subtitle))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -3372,7 +3372,7 @@ private struct PlayerStatsPage: View {
     private func infoColumn(@ViewBuilder top: () -> some View, label: String) -> some View {
         VStack(spacing: 3) {
             top()
-            Text(label)
+            Text(L(label))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
         }
@@ -3397,12 +3397,12 @@ private struct PlayerStatsPage: View {
 
     private func statList(_ title: String, rows: [GDPlayerStatLine]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
+            Text(L(title))
                 .font(.system(size: 20, weight: .bold))
                 .padding(.bottom, 6)
             ForEach(rows) { line in
                 HStack {
-                    Text(line.label)
+                    Text(L(line.label))
                         .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.85))
                     Spacer()
@@ -3622,12 +3622,12 @@ private struct BoxPlayerStatsPage: View {
 
     private func statList(_ section: BoxSheetSection) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(section.title)
+            Text(L(section.title))
                 .font(.system(size: 20, weight: .bold))
                 .padding(.bottom, 6)
             ForEach(section.lines) { line in
                 HStack {
-                    Text(line.label)
+                    Text(L(line.label))
                         .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.85))
                     Spacer()
@@ -4121,7 +4121,7 @@ struct MomentumChart: View {
             .overlay(Circle().stroke(.white, lineWidth: 1.5))
             .position(x: x, y: y)
 
-        Text(label)
+        Text(L(label))
             .font(.system(size: 11, weight: .black, design: .rounded))
             .foregroundStyle(.white)
             .padding(.horizontal, 7)

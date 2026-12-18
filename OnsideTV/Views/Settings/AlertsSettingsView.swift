@@ -27,10 +27,10 @@ struct AlertToggleRow: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
-                Text(detail)
+                Text(L(detail))
                     .font(.system(size: 13))
                     .foregroundStyle(NuvioTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -97,7 +97,7 @@ struct AlertsSettingsView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 13))
             .foregroundStyle(NuvioTheme.tertiaryText)
             .padding(.horizontal, 4)

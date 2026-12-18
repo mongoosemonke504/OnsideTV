@@ -140,7 +140,7 @@ struct SeriesRecordingsView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 13))
             .foregroundStyle(NuvioTheme.secondaryText)
             .padding(.horizontal, 6)

@@ -275,7 +275,7 @@ struct CustomVideoPlayerView: SwiftUI.View {
         .overlay(alignment: .top) {
             if let note = switchNote {
                 HStack(spacing: 10) {
-                    Text(note)
+                    Text(L(note))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(2)

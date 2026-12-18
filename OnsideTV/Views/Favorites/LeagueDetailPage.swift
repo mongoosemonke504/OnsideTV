@@ -52,7 +52,7 @@ struct StandingsHeaderRow: View {
             Text("#").frame(width: 22, alignment: .leading)
             Text("Team").frame(maxWidth: .infinity, alignment: .leading)
             ForEach(columns) { col in
-                Text(col.header)
+                Text(L(col.header))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(width: col.width, alignment: .trailing)
@@ -225,7 +225,7 @@ struct StandingsLegend: View {
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .fill(entry.color)
                             .frame(width: 14, height: 14)
-                        Text(entry.text)
+                        Text(L(entry.text))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.white.opacity(0.8))
                             .lineLimit(1)
@@ -498,7 +498,7 @@ struct LeagueDetailPage: View {
                         guard SwipeTapGuard.tapsAllowed else { return }
                         selectTab(t)
                     }) {
-                        Text(t.rawValue)
+                        Text(L(t.rawValue))
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(tab == t ? .black : .white.opacity(0.85))
                             .padding(.horizontal, 16)
@@ -654,7 +654,7 @@ struct LeagueDetailPage: View {
                                 .frame(width: 22, alignment: .leading)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.label)
+                                Text(L(entry.label))
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(.white.opacity(past && !current ? 0.6 : 1))
                                     .lineLimit(1)
@@ -889,7 +889,7 @@ struct LeagueDetailPage: View {
     }
 
     private func emptyNote(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity)

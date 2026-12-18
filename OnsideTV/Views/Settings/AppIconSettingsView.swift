@@ -107,10 +107,10 @@ struct AppIconSettingsView: View {
                         .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
                 )
             VStack(alignment: .leading, spacing: 3) {
-                Text(option.title)
+                Text(L(option.title))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
-                Text(option.detail)
+                Text(L(option.detail))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(2)

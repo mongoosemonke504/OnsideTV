@@ -176,7 +176,7 @@ final class GameAlerts {
         // A day with no time yet carries midnight, or something like it.
         let detail = game.status.type.detail.lowercased()
         guard !["tbd", "postpon", "cancel"].contains(where: detail.contains) else { return nil }
-        return Start(id: game.id, title: "\(name(game.awayCompetitor)) vs \(name(game.homeCompetitor))", date: game.gameDate)
+        return Start(id: game.id, title: String(localized: "\(name(game.awayCompetitor)) vs \(name(game.homeCompetitor))"), date: game.gameDate)
     }
 
     private func planStarts(from followed: [(game: ESPNEvent, sport: SportType)], reminders: Set<String>) {
@@ -215,8 +215,8 @@ final class GameAlerts {
                 let delay = start.date.timeIntervalSinceNow - Self.startLead
                 guard delay > 1 else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = "Starting in 10 minutes"
-                content.body = "\(start.title). Tap to watch."
+                content.title = String(localized: "Starting in 10 minutes")
+                content.body = String(localized: "\(start.title). Tap to watch.")
                 content.sound = .default
                 content.interruptionLevel = .timeSensitive
                 content.threadIdentifier = "game_\(start.id)"

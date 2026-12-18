@@ -129,19 +129,19 @@ nonisolated struct ScoreWatch: Codable, Sendable {
 
     private static func title(_ look: Look, homeUp: Int, awayUp: Int, gap: TimeInterval) -> String? {
         // More than one thing happened, or it happened a while ago.
-        guard homeUp == 0 || awayUp == 0, gap < 300 else { return "Score update" }
+        guard homeUp == 0 || awayUp == 0, gap < 300 else { return String(localized: "Score update") }
         let team = homeUp > 0 ? look.home : look.away, points = max(homeUp, awayUp)
         switch look.scoring {
-        case .goals: return points == 1 ? "Goal: \(team)" : "Score update"
-        case .runs: return "\(team) score" + (points > 1 ? " \(points) runs" : "")
+        case .goals: return points == 1 ? String(localized: "Goal: \(team)") : String(localized: "Score update")
+        case .runs: return points > 1 ? String(localized: "\(team) score \(points) runs") : String(localized: "\(team) score")
         case .football:
             switch points {
             // The extra point, seconds after the touchdown was announced.
             case 1: return nil
-            case 2: return "2 points: \(team)"
-            case 3: return "Field goal: \(team)"
-            case 6, 7, 8: return "Touchdown: \(team)"
-            default: return "Score update"
+            case 2: return String(localized: "2 points: \(team)")
+            case 3: return String(localized: "Field goal: \(team)")
+            case 6, 7, 8: return String(localized: "Touchdown: \(team)")
+            default: return String(localized: "Score update")
             }
         case .none: return nil
         }
@@ -150,15 +150,15 @@ nonisolated struct ScoreWatch: Codable, Sendable {
     private func final(_ look: Look, gap: TimeInterval) -> Alert {
         let body: String
         if let winner = look.winner {
-            body = "\(winner) beat \(winner == look.home ? look.away : look.home)"
+            body = String(localized: "\(winner) beat \(winner == look.home ? look.away : look.home)")
         } else if look.homeScore != nil, look.awayScore != nil {
             let plain = ["", "final", "ft", "full time"].contains(look.detail.lowercased())
             body = scoreLine(look) + (plain ? "" : " · \(look.detail)")
         } else {
-            body = "\(look.away) and \(look.home) has finished"
+            body = String(localized: "\(look.away) and \(look.home) has finished")
         }
         return Alert(gameID: look.id, kind: .final, title: look.scoring == .goals && look.detail.hasPrefix("FT") ? "Full time" : "Final",
-                     body: body, spoilerFreeBody: "\(look.away) and \(look.home) has finished. Tap to see the score.", gap: gap)
+                     body: body, spoilerFreeBody: String(localized: "\(look.away) and \(look.home) has finished. Tap to see the score."), gap: gap)
     }
 
     /// Whoever is ahead first.

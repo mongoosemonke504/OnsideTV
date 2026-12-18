@@ -31,7 +31,7 @@ struct AddPlaylistSheet: View {
                         .disabled(isValidating)
 
                         if let errorMessage {
-                            Text(errorMessage)
+                            Text(L(errorMessage))
                                 .font(.system(size: 13))
                                 .foregroundStyle(AuthStyle.error)
                                 .fixedSize(horizontal: false, vertical: true)

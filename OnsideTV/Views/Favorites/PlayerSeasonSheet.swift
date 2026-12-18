@@ -83,7 +83,7 @@ struct PlayerSeasonSheet: View {
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
-                Text(subtitle)
+                Text(L(subtitle))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
@@ -155,7 +155,7 @@ struct PlayerSeasonSheet: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    Text(stat.title)
+                    Text(L(stat.title))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.55))
                         .multilineTextAlignment(.center)
@@ -229,7 +229,7 @@ struct PlayerSeasonSheet: View {
             VStack(spacing: 0) {
                 ForEach(Array(season.stats.enumerated()), id: \.element.id) { index, stat in
                     HStack {
-                        Text(stat.title)
+                        Text(L(stat.title))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(.white.opacity(0.75))
                         Spacer(minLength: 8)

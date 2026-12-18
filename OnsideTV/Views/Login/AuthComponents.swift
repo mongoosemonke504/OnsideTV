@@ -59,11 +59,11 @@ struct AuthHeading: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
+            Text(L(title))
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(AuthStyle.primaryText)
                 .accessibilityAddTraits(.isHeader)
-            Text(subtitle)
+            Text(L(subtitle))
                 .font(.system(size: 15))
                 .foregroundStyle(AuthStyle.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -126,7 +126,7 @@ struct AuthField: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AuthStyle.fieldBorder, lineWidth: 1))
     }
 
-    private var prompt: Text { Text(placeholder).foregroundStyle(AuthStyle.mutedText) }
+    private var prompt: Text { Text(L(placeholder)).foregroundStyle(AuthStyle.mutedText) }
 }
 
 struct AuthPrimaryButton: View {
@@ -140,9 +140,9 @@ struct AuthPrimaryButton: View {
             HStack(spacing: 10) {
                 if let busyTitle {
                     CustomSpinner(color: .black.opacity(0.7), lineWidth: 2, size: 18)
-                    Text(busyTitle)
+                    Text(L(busyTitle))
                 } else {
-                    Text(title)
+                    Text(L(title))
                 }
             }
             .font(.system(size: 16, weight: .semibold))
@@ -166,7 +166,7 @@ struct AuthSwitchLine: View {
 
     var body: some View {
         Button(action: action) {
-            Text("\(Text(question).foregroundStyle(AuthStyle.secondaryText)) \(Text(answer).foregroundStyle(AuthStyle.primaryText).fontWeight(.semibold))")
+            Text("\(Text(L(question)).foregroundStyle(AuthStyle.secondaryText)) \(Text(L(answer)).foregroundStyle(AuthStyle.primaryText).fontWeight(.semibold))")
                 .font(.system(size: 14))
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .contentShape(Rectangle())

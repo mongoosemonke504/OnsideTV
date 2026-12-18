@@ -71,7 +71,7 @@ class UpdateService: ObservableObject {
                 if self.isNewer(remote: remoteVer, local: localVer) && !release.tagName.isEmpty {
                     self.latestRelease = UpdateRelease(
                         tagName: release.tagName,
-                        body: release.body ?? "No release notes.",
+                        body: release.body ?? String(localized: "No release notes."),
                         htmlUrl: release.htmlUrl
                     )
                     self.isUpdateAvailable = true
@@ -93,7 +93,7 @@ class UpdateService: ObservableObject {
             await MainActor.run {
                 self.checkingForUpdate = false
                 if manual {
-                    self.errorMessage = "Check Failed"
+                    self.errorMessage = String(localized: "Check Failed")
                 }
             }
         }

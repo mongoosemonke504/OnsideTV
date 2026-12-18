@@ -270,8 +270,8 @@ final class AutoRecorder: ObservableObject {
                 let delay = date.timeIntervalSinceNow - 300
                 guard delay > 1 else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = "Open Onside TV to record"
-                content.body = "\(titles[id] ?? "Your game") starts in 5 minutes."
+                content.title = String(localized: "Open Onside TV to record")
+                content.body = String(localized: "\(titles[id] ?? String(localized: "Your game")) starts in 5 minutes.")
                 content.sound = .default
                 content.interruptionLevel = .timeSensitive
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)

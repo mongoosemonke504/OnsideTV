@@ -590,7 +590,7 @@ class ChannelViewModel: ObservableObject {
                     if let (cachedChans, cachedCats) = self.loadFromCache() {
                         if !cachedChans.isEmpty {
                             hadCachedChannels = true
-                            self.channels = cachedChans
+                            self.channels = Self.applyingGuideOverrides(cachedChans)
                             self.categories = cachedCats
                             self.categorizeSports()
                         }
@@ -707,7 +707,7 @@ class ChannelViewModel: ObservableObject {
             }
             
             await MainActor.run {
-                self.channels = allChannels
+                self.channels = Self.applyingGuideOverrides(allChannels)
                 self.categories = allCategories.sorted { $0.order < $1.order }
                 self.categorizeSports()
                 if !allChannels.isEmpty { self.saveToCache() }
@@ -1138,6 +1138,7 @@ class ChannelViewModel: ObservableObject {
         if let cached = resolvedEPGIDCache[channel.id] { return cached }
 
         let resolved: String? = {
+            if let picked = Self.guideOverrides[String(channel.id)], epgData[picked] != nil { return picked }
             if let id = channel.epgID, epgData[id] != nil { return id }
             if let direct = epgNameMap[channel.searchNormalizedName] { return direct }
             let cleaned = NameCleaner.clean(channel.name).lowercased()
@@ -1146,6 +1147,89 @@ class ChannelViewModel: ObservableObject {
 
         resolvedEPGIDCache[channel.id] = resolved
         return resolved
+    }
+
+    // MARK: - Guide picked by hand
+
+    static let guideOverridesKey = "guideOverrides"
+
+    /// Channel id → the guide entry the user chose for it.
+    static var guideOverrides: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: guideOverridesKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: guideOverridesKey) }
+    }
+
+    /// What a channel's guide id was before one was picked, so Automatic
+    /// can put it back. "" when the playlist gave none.
+    static let guideOriginalsKey = "guideOverrideOriginals"
+    static var guideOriginals: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: guideOriginalsKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: guideOriginalsKey) }
+    }
+
+    /// The channels, each pointed at the guide the user picked for it, so
+    /// every screen (search, widgets, game finding) reads the same guide.
+    static func applyingGuideOverrides(_ list: [StreamChannel]) -> [StreamChannel] {
+        let picks = guideOverrides
+        guard !picks.isEmpty else { return list }
+        var originals = guideOriginals
+        let fixed = list.map { channel -> StreamChannel in
+            let key = String(channel.id)
+            guard let picked = picks[key] else { return channel }
+            if originals[key] == nil { originals[key] = channel.epgID ?? "" }
+            var copy = channel
+            copy.epgID = picked
+            return copy
+        }
+        guideOriginals = originals
+        return fixed
+    }
+
+    /// The guide entry a channel shows now, picked or found.
+    func guideID(for channel: StreamChannel) -> String? { resolvedEPGID(for: channel) }
+
+    func guideOverride(for channel: StreamChannel) -> String? { Self.guideOverrides[String(channel.id)] }
+
+    /// Points a channel at a guide entry, or back to automatic with nil.
+    func setGuide(_ id: String?, for channel: StreamChannel) {
+        let key = String(channel.id)
+        var picks = Self.guideOverrides
+        var originals = Self.guideOriginals
+        let newID: String?
+        if let id {
+            if originals[key] == nil { originals[key] = channel.epgID ?? "" }
+            picks[key] = id
+            newID = id
+        } else {
+            picks[key] = nil
+            let original = originals.removeValue(forKey: key)
+            newID = (original?.isEmpty ?? true) ? (original == nil ? channel.epgID : nil) : original
+        }
+        Self.guideOverrides = picks
+        Self.guideOriginals = originals
+        for i in channels.indices where channels[i].id == channel.id { channels[i].epgID = newID }
+        invalidateEPGLookupCaches()
+        triggerNotificationHaptic(.success)
+    }
+
+    struct GuideEntry: Identifiable, Hashable {
+        let id: String
+        let name: String
+        let now: String?
+    }
+
+    /// Every channel in the guide, named as the guide names it, with what's
+    /// on it now to tell look-alikes apart.
+    func guideEntries() -> [GuideEntry] {
+        var names: [String: String] = [:]
+        for (name, id) in epgNameMap where names[id] == nil || name.count < names[id]!.count { names[id] = name }
+        let now = currentTime
+        return epgData.map { id, schedule in
+            let current = schedule.first { now >= $0.start && now <= $0.stop }?.title
+            let name = names[id].map { $0.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ") } ?? id
+            return GuideEntry(id: id, name: name, now: current)
+        }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     func getCurrentProgram(for channel: StreamChannel) -> EPGProgram? {
@@ -3185,7 +3269,28 @@ class ChannelViewModel: ObservableObject {
         categoryRevision += 1
     }
     
-    func toggleFavorite(_ id: Int) { if favoriteIDs.contains(id) { triggerHaptic(.light); favoriteIDs.remove(id) } else { triggerHaptic(.medium); favoriteIDs.insert(id) }; if let d = try? JSONEncoder().encode(Array(favoriteIDs)) { UserDefaults.standard.set(d, forKey: settingsPrefix + "favoriteChannelIDs") } }
+    func toggleFavorite(_ id: Int) {
+        if favoriteIDs.contains(id) {
+            triggerHaptic(.light)
+            favoriteIDs.remove(id)
+            FavoriteFolders.shared.removeEverywhere(id)
+        } else {
+            triggerHaptic(.medium)
+            favoriteIDs.insert(id)
+        }
+        saveFavoriteIDs()
+    }
+
+    /// Favorites a channel without a haptic, for adding it to a folder.
+    func addFavoriteQuietly(_ id: Int) {
+        guard !favoriteIDs.contains(id) else { return }
+        favoriteIDs.insert(id)
+        saveFavoriteIDs()
+    }
+
+    private func saveFavoriteIDs() {
+        if let d = try? JSONEncoder().encode(Array(favoriteIDs)) { UserDefaults.standard.set(d, forKey: settingsPrefix + "favoriteChannelIDs") }
+    }
     func hideChannel(_ id: Int) { hiddenIDs.insert(id); if let d = try? JSONEncoder().encode(Array(hiddenIDs)) { UserDefaults.standard.set(d, forKey: settingsPrefix + "hiddenChannelIDs") } }
     func unhideChannel(_ id: Int) { hiddenIDs.remove(id); if let d = try? JSONEncoder().encode(Array(hiddenIDs)) { UserDefaults.standard.set(d, forKey: settingsPrefix + "hiddenChannelIDs") } }
     func hideCategory(_ id: Int) { if let idx = categories.firstIndex(where: { $0.id == id }) { categories[idx].isHidden = true; saveCategorySettings() } }

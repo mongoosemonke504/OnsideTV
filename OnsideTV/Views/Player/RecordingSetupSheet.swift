@@ -40,9 +40,8 @@ struct RecordingSetupSheet: View {
 
     // EPG programs for this channel (today + tomorrow, future ones first)
     private var upcomingPrograms: [EPGProgram] {
-        guard let epgID = channel.epgID,
-              let programs = ChannelViewModel.shared.epgData[epgID]
-        else { return [] }
+        let programs = ChannelViewModel.shared.schedule(for: channel)
+        guard !programs.isEmpty else { return [] }
         let cutoff = Date().addingTimeInterval(-300) // allow currently-airing
         let limit  = Date().addingTimeInterval(48 * 3600)
         return programs
@@ -143,7 +142,7 @@ struct RecordingSetupSheet: View {
                             // Snaps, highlight and content alike.
                             withoutAnimation { mode = m }
                         } label: {
-                            Text(m.rawValue)
+                            Text(L(m.rawValue))
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(mode == m ? .black : .white)
                                 .frame(maxWidth: .infinity)
@@ -317,7 +316,7 @@ struct RecordingSetupSheet: View {
     @ViewBuilder
     private func timeRow(label: String, date: Binding<Date>) -> some View {
         HStack {
-            Text(label)
+            Text(L(label))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.white)
             Spacer()
@@ -361,7 +360,7 @@ struct RecordingSetupSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "record.circle")
                         .font(.system(size: 15, weight: .semibold))
-                    Text(scheduleButtonLabel)
+                    Text(L(scheduleButtonLabel))
                         .font(.system(size: 16, weight: .semibold))
                 }
                 .foregroundStyle(.white)

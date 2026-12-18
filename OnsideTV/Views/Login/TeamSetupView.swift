@@ -141,7 +141,7 @@ struct TeamSetupView: View {
                         ChannelViewModel.shared.triggerSelectionHaptic()
                         selected = section.id
                     } label: {
-                        Text(section.label)
+                        Text(L(section.label))
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(isOn ? Color.black : AuthStyle.primaryText)
                             .padding(.horizontal, 14)

@@ -34,6 +34,7 @@ struct PlayerInfoPanel: View {
     @ObservedObject var viewModel: ChannelViewModel
     @ObservedObject var playerManager: PlayerEngine
     @ObservedObject var recordingManager = RecordingManager.shared
+    @ObservedObject private var showReminders = ShowReminders.shared
 
     /// When true (recording playback), hides the record button in the header
     /// and removes the bell record buttons from the schedule rows.
@@ -259,7 +260,9 @@ struct PlayerInfoPanel: View {
     /// Today from midnight, and everything after it that the guide lists.
     /// It used to stop at the end of today, however far ahead the guide went.
     private var todaySchedule: [EPGProgram] {
-        guard let id = channel.epgID, let schedule = viewModel.epgData[id] else { return [] }
+        // The shared lookup, so a guide fixed by hand shows here too.
+        let schedule = viewModel.schedule(for: channel)
+        guard !schedule.isEmpty else { return [] }
         let startOfToday = Calendar.current.startOfDay(for: Date())
         return schedule
             .filter { $0.stop > startOfToday }
@@ -448,6 +451,11 @@ struct PlayerInfoPanel: View {
                     SeriesRecorder.shared.add(prog, channel: channel)
                 }
             }
+            if ShowReminders.shared.isSet(prog, on: channel) {
+                Button("Cancel Reminder") { ShowReminders.shared.remove(prog, on: channel) }
+            } else if prog.start > Date() {
+                Button("Remind Me When It Starts") { ShowReminders.shared.add(prog, on: channel) }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("A series records every new episode on \(channel.name).")
@@ -476,7 +484,7 @@ struct PlayerInfoPanel: View {
                                 Image(systemName: tab.icon)
                                     .font(.caption.weight(.semibold))
                             }
-                            Text(tab.title)
+                            Text(L(tab.title))
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
@@ -589,7 +597,7 @@ struct PlayerInfoPanel: View {
                 if let icon = icon {
                     Image(systemName: icon).font(.caption2.weight(.bold))
                 }
-                Text(title)
+                Text(L(title))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
             }
@@ -632,7 +640,7 @@ struct PlayerInfoPanel: View {
                 VStack(spacing: 0) {
                     ForEach(Array(todaySchedule.enumerated()), id: \.element.id) { idx, prog in
                         if let day = dayHeader(at: idx) {
-                            Text(day)
+                            Text(L(day))
                                 .font(.system(size: 11, weight: .black))
                                 .kerning(1)
                                 .foregroundStyle(.white.opacity(0.4))
@@ -650,6 +658,7 @@ struct PlayerInfoPanel: View {
                             program: prog,
                             isNow: isCurrentlyAiring(prog),
                             isScheduled: alreadyScheduled,
+                            isReminded: showReminders.isSet(prog, on: channel),
                             onWatch: !isRecordingPlayback && CatchupService.shared.canPlay(channel, start: prog.start, stop: prog.stop) ? {
                                 ChannelViewModel.shared.triggerSelectionHaptic()
                                 CatchupService.shared.play(channel, from: prog.start, to: prog.stop)
@@ -798,7 +807,7 @@ struct PlayerInfoPanel: View {
             Image(systemName: icon)
                 .font(.system(size: 36))
                 .foregroundStyle(.white.opacity(0.2))
-            Text(message)
+            Text(L(message))
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.3))
                 .multilineTextAlignment(.center)
@@ -819,11 +828,11 @@ struct PlayerInfoPanel: View {
                            padding: 4)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(headerTitle)
+                Text(L(headerTitle))
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text(headerSubtitle)
+                Text(L(headerSubtitle))
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
@@ -843,12 +852,12 @@ struct PlayerInfoPanel: View {
                            padding: 8)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(headerTitle)
+                Text(L(headerTitle))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(headerSubtitle)
+                Text(L(headerSubtitle))
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
@@ -958,7 +967,7 @@ struct PlayerInfoPanel: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.caption.weight(.bold))
-                Text(label).font(.caption.weight(.semibold)).lineLimit(1)
+                Text(L(label)).font(.caption.weight(.semibold)).lineLimit(1)
             }
             .foregroundStyle(isEnabled ? .white : Color.white.opacity(0.4))
             .padding(.horizontal, 14)
@@ -1061,6 +1070,8 @@ private struct ScheduleRow: View {
     let program: EPGProgram
     let isNow: Bool
     var isScheduled: Bool = false
+    /// A "tell me when it starts" reminder is set.
+    var isReminded: Bool = false
     /// Plays it from the start, on a channel with catch-up.
     var onWatch: (() -> Void)? = nil
     var onRecord: (() -> Void)? = nil
@@ -1084,7 +1095,7 @@ private struct ScheduleRow: View {
                 Text(timeLabel)
                     .font(.caption.monospacedDigit().weight(isNow ? .bold : .regular))
                     .foregroundStyle(isNow ? .white : Color.white.opacity(0.5))
-                Text(durationLabel)
+                Text(L(durationLabel))
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.3))
             }
@@ -1130,11 +1141,12 @@ private struct ScheduleRow: View {
                     guard SwipeTapGuard.tapsAllowed else { return }
                     record()
                 }) {
-                    Image(systemName: isScheduled ? "bell.fill" : "bell")
+                    // Red for a recording, yellow for a reminder.
+                    Image(systemName: isScheduled || isReminded ? "bell.fill" : "bell")
                         .font(.system(size: 15))
-                        .foregroundStyle(isScheduled ? .red : Color.white.opacity(0.45))
+                        .foregroundStyle(isScheduled ? .red : isReminded ? .yellow : Color.white.opacity(0.45))
                         .frame(width: 36, height: 36)
-                        .background(Color.white.opacity(isScheduled ? 0.12 : 0.06))
+                        .background(Color.white.opacity(isScheduled || isReminded ? 0.12 : 0.06))
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)

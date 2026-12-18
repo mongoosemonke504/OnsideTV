@@ -187,7 +187,7 @@ struct RaceWeekendPanel: View {
                                             .font(.system(size: 12, weight: .medium))
                                             .foregroundStyle(.secondary)
                                     } else {
-                                        Text(session.detail)
+                                        Text(L(session.detail))
                                             .font(.system(size: 12, weight: .medium))
                                             .foregroundStyle(.secondary)
                                     }
@@ -913,7 +913,7 @@ struct FieldInfoCard: View {
                                 .frame(width: 30, height: 30)
                                 .background(Circle().fill(Color.white.opacity(0.10)))
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(row.label)
+                                Text(L(row.label))
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(.secondary)
                                 Text(row.value)
@@ -935,7 +935,7 @@ struct FieldInfoCard: View {
 struct FieldEmptyNote: View {
     let text: String
     var body: some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)

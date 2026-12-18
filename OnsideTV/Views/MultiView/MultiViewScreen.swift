@@ -661,7 +661,7 @@ struct MultiViewHubLayout: View {
             .clipped()
 
             if !isLandscapeImmersive, let notice = connectionNotice {
-                Text(notice)
+                Text(L(notice))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.yellow.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
@@ -780,7 +780,7 @@ struct MultiViewHubHeader: View {
                             .fill(Color.red)
                             .frame(width: 6, height: 6)
                             .opacity(streamsCount > 0 ? 1 : 0)
-                        Text(subtitle)
+                        Text(L(subtitle))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white.opacity(0.65))
                             .lineLimit(1)

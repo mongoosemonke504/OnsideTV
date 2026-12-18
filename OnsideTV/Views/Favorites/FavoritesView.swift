@@ -38,6 +38,20 @@ struct FavoritesView: View {
     var titleProgress: ScrollProgress = ScrollProgress()
     @State private var showAddSheet = false
     @State private var showReorderChannels = false
+    /// The folder chip that's on; nil is All.
+    @State private var selectedFolder: String?
+    @State private var folderSheet: FolderSheet?
+    @State private var renamingFolder: FavoriteFolders.Folder?
+    @State private var renameText = ""
+    @State private var deletingFolder: FavoriteFolders.Folder?
+    @ObservedObject private var folderStore = FavoriteFolders.shared
+
+    /// The folder editor, new or existing, maybe with a channel ticked.
+    struct FolderSheet: Identifiable {
+        let id = UUID()
+        var folder: FavoriteFolders.Folder?
+        var startingChannels: [Int] = []
+    }
     @State private var showSeeAllTeams = false
     @State private var showSearchSheet = false
     /// Live scroll depth of the ACTIVE page, driving the header slide. A
@@ -87,6 +101,12 @@ struct FavoritesView: View {
     }
 
     private var favoriteChannels: [StreamChannel] { viewModel.orderedFavoriteChannels() }
+    /// The favorites in the chosen folder, in favorites order.
+    private var shownChannels: [StreamChannel] {
+        guard let folder = folderStore.folder(selectedFolder) else { return favoriteChannels }
+        let inFolder = Set(folder.channelIDs)
+        return favoriteChannels.filter { inFolder.contains($0.id) }
+    }
     private var favoriteTeams: [(team: ESPNTeam, sport: SportType?, leagueLabel: String?)] {
         scoreViewModel.resolvedFavoriteTeams()
     }
@@ -273,6 +293,32 @@ struct FavoritesView: View {
         .sheet(isPresented: $showReorderChannels) {
             ReorderFavoriteChannelsSheet(viewModel: viewModel)
         }
+        .sheet(item: $folderSheet) { sheet in
+            FavoriteFolderEditor(viewModel: viewModel, folder: sheet.folder,
+                                 startingChannels: sheet.startingChannels) { id in
+                withAnimation { selectedFolder = id }
+            }
+        }
+        .alert("Rename Folder", isPresented: Binding(get: { renamingFolder != nil }, set: { if !$0 { renamingFolder = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Save") { if let f = renamingFolder { folderStore.rename(f.id, to: renameText) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete \(deletingFolder?.name ?? "folder")?",
+                            isPresented: Binding(get: { deletingFolder != nil }, set: { if !$0 { deletingFolder = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete Folder", role: .destructive) {
+                if let f = deletingFolder {
+                    if selectedFolder == f.id { selectedFolder = nil }
+                    folderStore.delete(f.id)
+                }
+            }
+        } message: {
+            Text("The channels stay in your favorites.")
+        }
+        .onChange(of: folderStore.folders) { _, folders in
+            if let id = selectedFolder, !folders.contains(where: { $0.id == id }) { selectedFolder = nil }
+        }
         .sheet(isPresented: $showSeeAllTeams) {
             FavoritesAllTeamsView(
                 viewModel: viewModel,
@@ -366,12 +412,22 @@ struct FavoritesView: View {
         VStack(alignment: .leading, spacing: 14) {
             FavoritesSectionHeader(
                 title: "Channels",
-                count: favoriteChannels.count,
+                count: shownChannels.count,
                 trailingIcon: favoriteChannels.count > 1 ? "arrow.up.arrow.down" : nil,
                 accentColor: accentColor,
                 onTrailingTap: { guard SwipeTapGuard.tapsAllowed else { return }; showReorderChannels = true }
             )
             .padding(.horizontal, 20)
+
+            if !favoriteChannels.isEmpty || !folderStore.folders.isEmpty {
+                FavoriteFolderChips(
+                    selected: $selectedFolder,
+                    onNew: { folderSheet = FolderSheet() },
+                    onEdit: { folderSheet = FolderSheet(folder: $0) },
+                    onRename: { renameText = $0.name; renamingFolder = $0 },
+                    onDelete: { deletingFolder = $0 }
+                )
+            }
 
             if favoriteChannels.isEmpty {
                 FavoritesEmptyTile(
@@ -380,12 +436,31 @@ struct FavoritesView: View {
                     subtitle: "Tap the heart on a channel to add it here."
                 )
                 .padding(.horizontal, 20)
+            } else if shownChannels.isEmpty, let folder = folderStore.folder(selectedFolder) {
+                VStack(spacing: 12) {
+                    Text("\(folder.name) is empty")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                    Button {
+                        folderSheet = FolderSheet(folder: folder)
+                    } label: {
+                        Text("Choose Channels")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .background(Capsule().fill(.white))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
             } else {
                 // Same row the category lists use — logo, name, current EPG
                 // program with progress bar and time left — so a favorited
                 // channel reads exactly like it does anywhere else.
                 LazyVStack(spacing: 0) {
-                    ForEach(favoriteChannels) { channel in
+                    ForEach(shownChannels) { channel in
                         ChannelRow(
                             channel: channel,
                             epgProgram: viewModel.getCurrentProgram(for: channel),
@@ -396,6 +471,21 @@ struct FavoritesView: View {
                             playAction: { previewChannel = channel },
                             toggleFav: { viewModel.toggleFavorite(channel.id) }
                         )
+                        .contextMenu {
+                            Menu {
+                                AddToFolderMenuItems(channelID: channel.id) {
+                                    folderSheet = FolderSheet(startingChannels: [channel.id])
+                                }
+                            } label: { Label("Folders", systemImage: "folder") }
+                            if let folder = folderStore.folder(selectedFolder) {
+                                Button {
+                                    folderStore.toggle(channel.id, in: folder.id)
+                                } label: { Label("Remove from \(folder.name)", systemImage: "folder.badge.minus") }
+                            }
+                            Button(role: .destructive) {
+                                viewModel.toggleFavorite(channel.id)
+                            } label: { Label("Unfavorite", systemImage: "star.slash") }
+                        }
                     }
                 }
                 .padding(.horizontal, 4)
@@ -560,7 +650,7 @@ struct FavoritesView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(Color.white.opacity(0.14))
                     )
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
                 Spacer()
@@ -652,7 +742,7 @@ struct FavoritesFilterPills: View {
                                 selected = f
                             }
                         }) {
-                            Text(f.rawValue)
+                            Text(L(f.rawValue))
                                 .font(.system(size: 15, weight: .semibold))
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
@@ -698,7 +788,7 @@ struct FavoritesSectionHeader: View {
         HStack(alignment: .center, spacing: 10) {
             // Same section title as everywhere else, with the count badge
             // alongside it.
-            Text(title)
+            Text(L(title))
                 .font(NuvioTheme.sectionTitleFont)
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -1081,7 +1171,7 @@ struct FavoriteTeamRow: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.6))
         } else if let label = leagueLabel {
-            Text(label)
+            Text(L(label))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.6))
                 .lineLimit(1)
@@ -1177,7 +1267,7 @@ struct FavoriteLeagueRow: View {
                             .foregroundStyle(.red)
                     }
                 } else {
-                    Text(sport.rawValue)
+                    Text(L(sport.rawValue))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.6))
                 }
@@ -1358,10 +1448,10 @@ struct FavoritesEmptyTile: View {
                         .fill(Color.white.opacity(0.08))
                 )
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
-                Text(subtitle)
+                Text(L(subtitle))
                     .font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(2)

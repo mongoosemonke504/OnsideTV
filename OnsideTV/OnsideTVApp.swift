@@ -103,8 +103,12 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if let id = response.notification.request.content.userInfo["gameID"] as? String {
+        let info = response.notification.request.content.userInfo
+        if let id = info["gameID"] as? String {
             ScoreViewModel.shared.openGameFromOutside(id: id)
+        } else if let channel = info["channelID"] as? Int {
+            // A show reminder: play the channel it's on.
+            ChannelViewModel.shared.openChannelFromOutside(id: channel)
         }
         completionHandler()
     }
@@ -156,6 +160,7 @@ struct OnsideTVApp: App {
                     }
                     SeriesRecorder.shared.startWatching()
                     SiriSupport.refreshPhrases()
+                    AppLog.startSession()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {

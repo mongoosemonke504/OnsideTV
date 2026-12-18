@@ -46,7 +46,7 @@ enum NuvioTheme {
 struct NuvioPageTitle: View {
     let text: String
     var body: some View {
-        Text(text)
+        Text(L(text))
             .font(NuvioTheme.pageTitleFont)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,7 +68,7 @@ struct NuvioSectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(title)
+            Text(L(title))
                 .font(NuvioTheme.sectionTitleFont)
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -101,7 +101,7 @@ struct NuvioSectionHeader: View {
 struct NuvioUnderlinedTitle: View {
     let text: String
     var body: some View {
-        Text(text)
+        Text(L(text))
             .font(NuvioTheme.sectionTitleFont)
             .foregroundStyle(.white)
             .lineLimit(1)
@@ -187,7 +187,7 @@ struct NuvioChipLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title)
+            Text(L(title))
                 .font(.system(size: 15, weight: .semibold))
             if showsChevron {
                 Image(systemName: "chevron.down")
@@ -219,7 +219,7 @@ struct NuvioMetadataLine: View {
                         .fill(Color.white.opacity(0.45))
                         .frame(width: 4, height: 4)
                 }
-                Text(part)
+                Text(L(part))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -243,7 +243,7 @@ struct NuvioPillButton: View {
                     Image(systemName: icon)
                         .font(.system(size: 14, weight: .bold))
                 }
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 16, weight: .bold))
             }
             .foregroundStyle(.black)
@@ -567,7 +567,7 @@ struct NuvioBottomBar: View {
                             // measured ~1.45x at the peak of the hop in the
                             // reference recording.
                             .scaleEffect(tab == active && pillBoost ? 1.45 : 1.0)
-                        Text(tab.rawValue)
+                        Text(L(tab.rawValue))
                             .font(.system(size: 11, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -871,12 +871,12 @@ struct NuvioCardCaption<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: titleSize, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(L(subtitle))
                         .font(.system(size: subtitleSize, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)

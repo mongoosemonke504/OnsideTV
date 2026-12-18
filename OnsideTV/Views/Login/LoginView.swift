@@ -33,7 +33,7 @@ struct LoginView: View {
                         .disabled(isConnecting)
 
                     if let errorMessage {
-                        Text(errorMessage)
+                        Text(L(errorMessage))
                             .font(.system(size: 13))
                             .foregroundStyle(AuthStyle.error)
                             .fixedSize(horizontal: false, vertical: true)
@@ -195,10 +195,10 @@ private struct LoginHelpSheet: View {
                 .background(Color.white.opacity(0.08), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
+                Text(L(title))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AuthStyle.primaryText)
-                Text(text)
+                Text(L(text))
                     .font(.system(size: 14))
                     .foregroundStyle(AuthStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

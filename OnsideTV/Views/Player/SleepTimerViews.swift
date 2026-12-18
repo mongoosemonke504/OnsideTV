@@ -18,7 +18,7 @@ struct SleepTimerButton: View {
                     .font(.system(size: 17, weight: .bold))
                     .frame(height: 22)
                 if sleep.isOn {
-                    Text(sleep.shortText)
+                    Text(L(sleep.shortText))
                         .font(.system(size: 13, weight: .bold).monospacedDigit())
                         .lineLimit(1)
                         .fixedSize()
@@ -48,7 +48,7 @@ struct SleepTimerSheet: View {
                     Text("Sleep Timer")
                         .font(.system(size: 28, weight: .heavy))
                         .foregroundStyle(.white)
-                    Text(status)
+                    Text(L(status))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(NuvioTheme.secondaryText)
                 }
@@ -115,7 +115,7 @@ struct SleepTimerSheet: View {
 
     private func choice(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button { pick(action) } label: {
-            Text(title)
+            Text(L(title))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)

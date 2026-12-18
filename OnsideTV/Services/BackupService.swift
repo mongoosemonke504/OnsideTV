@@ -19,13 +19,13 @@ enum BackupService {
         var errorDescription: String? {
             switch self {
             case .notABackup:
-                return "That file isn't an Onside TV backup."
+                return String(localized: "That file isn't an Onside TV backup.")
             case .newerVersion:
-                return "That backup was made by a newer version of Onside TV. Update the app, then try again."
+                return String(localized: "That backup was made by a newer version of Onside TV. Update the app, then try again.")
             case .wrongPassword:
-                return "That password doesn't open this backup. Check it and try again."
+                return String(localized: "That password doesn't open this backup. Check it and try again.")
             case .couldNotSave:
-                return "The backup couldn't be made. Try again."
+                return String(localized: "The backup couldn't be made. Try again.")
             }
         }
     }
@@ -71,7 +71,8 @@ enum BackupService {
         GameAlerts.startingKey, GameAlerts.scoringKey, GameAlerts.finalKey, GameAlerts.keepAwakeKey,
         AutoRecorder.teamsKey, AutoRecorder.keepKey,
         HiddenScores.allKey, HiddenScores.revealedKey,
-        AllGamesActivity.switchKey, SeriesRecorder.key, SeriesRecorder.skippedKey,
+        AllGamesActivity.switchKey, SeriesRecorder.key, SeriesRecorder.skippedKey, ShowReminders.key, FavoriteFolders.key,
+        ChannelViewModel.guideOverridesKey, ChannelViewModel.guideOriginalsKey,
         // Playback and looks
         "autoBuffer", "bufferTime", "suppressSecondConnectionWarning", "showSupportPopup",
         "customAccentHex", "accentColor", "featuredGlowStrength", "viewMode",

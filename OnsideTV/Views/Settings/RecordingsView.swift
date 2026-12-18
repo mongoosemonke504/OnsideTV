@@ -778,7 +778,7 @@ struct NowRecordingRow: View {
             // Live elapsed indicator, with a play glyph when the row can
             // open the channel — so the row reads as somewhere to go.
             HStack(spacing: 8) {
-                Text(elapsedString)
+                Text(L(elapsedString))
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(.red.opacity(0.9))
                 if onWatch != nil {
@@ -934,7 +934,7 @@ struct ScheduledRecordingRow: View {
                         .padding(.vertical, 1.5)
                         .background(Capsule().fill(recording.categoryColor))
                 }
-                Text(scheduleSubtitle)
+                Text(L(scheduleSubtitle))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)

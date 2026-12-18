@@ -1503,7 +1503,7 @@ struct StandardLayout: SwiftUI.View {
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
                         if let detail = sectionChromeDetail(for: cat) {
-                            Text(detail)
+                            Text(L(detail))
                                 .font(.caption2)
                                 .foregroundStyle(.white.opacity(0.7))
                         }
@@ -2667,13 +2667,13 @@ struct CategoryHeroCard: View {
             }
 
             VStack(spacing: 3) {
-                Text(title)
+                Text(L(title))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                 if let subtitle {
-                    Text(subtitle)
+                    Text(L(subtitle))
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -2719,7 +2719,7 @@ struct NuvioCategoryCard: View {
             .frame(height: 118)
             .nuvioCard()
 
-            Text(title)
+            Text(L(title))
                 .font(NuvioTheme.cardTitleFont)
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -3291,7 +3291,7 @@ struct LoadingStatusOverlay: View {
                     }
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(status)
+                        Text(L(status))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                         if let progress {
@@ -3393,7 +3393,7 @@ struct HomeGreetingHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(greeting)
+            Text(L(greeting))
                 .font(.system(size: 32, weight: .bold, design: .default))
                 .foregroundStyle(.primary)
             Text(dateString)
@@ -3578,7 +3578,7 @@ struct MatchupHeroContent: View {
                             Image(systemName: icon)
                                 .font(.system(size: 10, weight: .semibold))
                         }
-                        Text(text)
+                        Text(L(text))
                             .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
                     }

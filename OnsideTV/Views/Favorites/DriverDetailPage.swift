@@ -266,7 +266,7 @@ struct DriverDetailPage: View {
                     guard SwipeTapGuard.tapsAllowed else { return }
                     selectTab(t)
                 }) {
-                    Text(t.rawValue)
+                    Text(L(t.rawValue))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(tab == t ? .black : .white.opacity(0.85))
                         .lineLimit(1)
@@ -455,7 +455,7 @@ struct DriverDetailPage: View {
                             .foregroundStyle(.white.opacity(0.85))
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(Capsule().fill(Color.white.opacity(0.14)))
-                        Text(session.detail)
+                        Text(L(session.detail))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(session.state == "in" ? .red : .white.opacity(0.65))
                             .lineLimit(1)
@@ -464,7 +464,7 @@ struct DriverDetailPage: View {
 
                 if let placingText, let finished {
                     HStack(spacing: 8) {
-                        Text(placingText)
+                        Text(L(placingText))
                             .font(.system(size: 15, weight: .heavy))
                             .foregroundStyle(.white)
                         Text("in \(ScoreRow.sessionName(finished.label))")
@@ -666,7 +666,7 @@ struct DriverDetailPage: View {
     }
 
     private func emptyNote(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity)

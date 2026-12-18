@@ -155,7 +155,7 @@ struct AutoRecordView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 13))
             .foregroundStyle(NuvioTheme.tertiaryText)
             .padding(.horizontal, 4)

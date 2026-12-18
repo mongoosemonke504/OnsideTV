@@ -190,7 +190,7 @@ struct ContinueWatchingCard: View {
             .overlay(alignment: .bottom) {
                 NuvioCardCaption(title: channel.name, subtitle: program?.title) {
                     if let label = timeLeftLabel {
-                        Text(label)
+                        Text(L(label))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.85))
                             .monospacedDigit()
@@ -335,8 +335,8 @@ struct HorizontalChannelCardArt: View {
     }
 }
 
-struct SquareCategoryCard: View { let title: String; let icon: String; let color: Color; let accentColor: Color; var body: some View { VStack(alignment: .center, spacing: 12) { Image(systemName: icon).font(.system(size: 40)).symbolRenderingMode(.hierarchical).foregroundColor(color); Text(title).font(.headline).fontWeight(.bold).foregroundStyle(.primary).multilineTextAlignment(.center) }.frame(maxWidth: .infinity).frame(height: 140).modifier(GlassEffect(cornerRadius: 16, isSelected: false, accentColor: accentColor)).overlay(RoundedRectangle(cornerRadius: 16).stroke(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)) } }
-struct CategoryCard: View, Equatable { let title: String; var icon: String? = nil; var color: Color; var lineLimit: Int = 1; static func == (lhs: CategoryCard, rhs: CategoryCard) -> Bool { lhs.title == rhs.title && lhs.icon == rhs.icon && lhs.color == rhs.color }; var body: some View { HStack { if let icon = icon { Image(systemName: icon).symbolRenderingMode(.hierarchical).foregroundColor(color).frame(width: 30) }; Text(title).font(.headline).lineLimit(lineLimit).foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }.padding().frame(maxWidth: .infinity).modifier(GlassEffect(cornerRadius: 12, isSelected: true, accentColor: nil)) } }
+struct SquareCategoryCard: View { let title: String; let icon: String; let color: Color; let accentColor: Color; var body: some View { VStack(alignment: .center, spacing: 12) { Image(systemName: icon).font(.system(size: 40)).symbolRenderingMode(.hierarchical).foregroundColor(color); Text(L(title)).font(.headline).fontWeight(.bold).foregroundStyle(.primary).multilineTextAlignment(.center) }.frame(maxWidth: .infinity).frame(height: 140).modifier(GlassEffect(cornerRadius: 16, isSelected: false, accentColor: accentColor)).overlay(RoundedRectangle(cornerRadius: 16).stroke(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)) } }
+struct CategoryCard: View, Equatable { let title: String; var icon: String? = nil; var color: Color; var lineLimit: Int = 1; static func == (lhs: CategoryCard, rhs: CategoryCard) -> Bool { lhs.title == rhs.title && lhs.icon == rhs.icon && lhs.color == rhs.color }; var body: some View { HStack { if let icon = icon { Image(systemName: icon).symbolRenderingMode(.hierarchical).foregroundColor(color).frame(width: 30) }; Text(L(title)).font(.headline).lineLimit(lineLimit).foregroundStyle(.primary); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }.padding().frame(maxWidth: .infinity).modifier(GlassEffect(cornerRadius: 12, isSelected: true, accentColor: nil)) } }
 
 struct ChannelRow: View, Equatable {
     let channel: StreamChannel; let epgProgram: EPGProgram?; let isFavorite: Bool; let accentColor: Color; var isCompact: Bool = false; let playAction: () -> Void; let toggleFav: () -> Void
@@ -468,7 +468,7 @@ struct ChannelRow: View, Equatable {
                     }.buttonStyle(.plain)
 
                     if let label = timeLeftLabel {
-                        Text(label)
+                        Text(L(label))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.55))
                             .monospacedDigit()
@@ -522,12 +522,16 @@ struct ChannelPreviewSheet: View {
     let channel: StreamChannel
     @ObservedObject var viewModel: ChannelViewModel
     @ObservedObject private var recordingManager = RecordingManager.shared
+    @ObservedObject private var reminders = ShowReminders.shared
     let accentColor: Color
     let playAction: (StreamChannel) -> Void
     @Environment(\.dismiss) private var dismiss
     /// The show whose bell was tapped: record once, or the series.
     @State private var recordChoice: EPGProgram?
     @State private var showAllEarlier = false
+    @State private var showGuidePicker = false
+    @State private var newFolderForChannel = false
+    @ObservedObject private var folderStore = FavoriteFolders.shared
 
     /// Bumped once the logo's tone lands in the shared cache — the sheet can be
     /// opened before any card has sampled this channel.
@@ -543,10 +547,8 @@ struct ChannelPreviewSheet: View {
 
     /// The channel's guide as far ahead as it goes, current program excluded.
     private var upcomingPrograms: [EPGProgram] {
-        guard let epgID = channel.epgID,
-              let schedule = viewModel.epgData[epgID] else { return [] }
         let now = Date()
-        return schedule
+        return viewModel.schedule(for: channel)
             .filter { $0.stop > now && $0.id != currentProgram?.id }
             .sorted { $0.start < $1.start }
     }
@@ -674,6 +676,19 @@ struct ChannelPreviewSheet: View {
                         }
                         Spacer()
 
+                        // Put it in one of your folders (favoriting it too).
+                        let inAFolder = folderStore.folders.contains { $0.channelIDs.contains(channel.id) }
+                        Menu {
+                            AddToFolderMenuItems(channelID: channel.id) { newFolderForChannel = true }
+                        } label: {
+                            Image(systemName: inAFolder ? "folder.fill" : "folder.badge.plus")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white.opacity(inAFolder ? 0.95 : 0.7))
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(Color.white.opacity(0.08)))
+                        }
+                        .accessibilityLabel("Add to folder")
+
                         Button {
                             viewModel.toggleFavorite(channel.id)
                         } label: {
@@ -725,8 +740,27 @@ struct ChannelPreviewSheet: View {
                             .font(.system(size: 13))
                             .foregroundStyle(.white.opacity(0.5))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
+                            .padding(.top, 24)
+                            .padding(.bottom, 4)
                     }
+
+                    // The automatic match is wrong or missing: pick it by hand.
+                    Button {
+                        ChannelViewModel.shared.triggerSelectionHaptic()
+                        showGuidePicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "list.bullet.rectangle")
+                            Text(currentProgram == nil ? "Pick a guide for this channel" : "Wrong guide? Fix it")
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
 
                     // Upcoming guide with one-tap record bells.
                     if !upcomingPrograms.isEmpty {
@@ -752,6 +786,18 @@ struct ChannelPreviewSheet: View {
                                         .foregroundStyle(.white.opacity(0.85))
                                         .lineLimit(1)
                                     Spacer(minLength: 8)
+                                    let reminded = reminders.isSet(prog, on: channel)
+                                    Button {
+                                        reminders.toggle(prog, on: channel)
+                                    } label: {
+                                        Image(systemName: reminded ? "bell.fill" : "bell")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(reminded ? .yellow : .white.opacity(0.65))
+                                            .frame(width: 34, height: 34)
+                                            .contentShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(reminded ? "Cancel reminder" : "Remind me")
                                     Button {
                                         toggleRecord(prog)
                                     } label: {
@@ -864,6 +910,12 @@ struct ChannelPreviewSheet: View {
             .accessibilityIdentifier("previewPlayButton")
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
+        }
+        .sheet(isPresented: $showGuidePicker) {
+            GuidePickerSheet(channel: channel, viewModel: viewModel)
+        }
+        .sheet(isPresented: $newFolderForChannel) {
+            FavoriteFolderEditor(viewModel: viewModel, folder: nil, startingChannels: [channel.id])
         }
         .confirmationDialog(recordChoice?.title ?? "", isPresented: Binding(
             get: { recordChoice != nil }, set: { if !$0 { recordChoice = nil } }),
@@ -1160,7 +1212,7 @@ struct SpotlightCard: View {
                 )
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(badgeText)
+                    Text(L(badgeText))
                         .font(.system(size: 11, weight: .black))
                         .kerning(0.5)
                         .foregroundStyle(.white)

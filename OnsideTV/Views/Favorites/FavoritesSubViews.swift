@@ -205,7 +205,7 @@ struct AddFavoriteSheet: View {
                                             if let logo = LeagueLogoURL.url(sport: group.sport, leagueLabel: group.leagueLabel) {
                                                 CachedAsyncImage(urlString: logo, size: CGSize(width: 20, height: 20))
                                             }
-                                            Text(group.label)
+                                            Text(L(group.label))
                                             Text("\(group.teams.count)")
                                                 .font(.system(size: 11, weight: .bold))
                                                 .foregroundStyle(.secondary)
@@ -347,7 +347,7 @@ struct AddFavoriteLeagueRow: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(sport.rawValue)
+                    Text(L(sport.rawValue))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -755,7 +755,7 @@ struct LeagueGamesSheet: View {
             Text(displayName)
                 .font(.system(size: 22, weight: .bold))
                 .multilineTextAlignment(.center)
-            Text(sport.rawValue)
+            Text(L(sport.rawValue))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
             if !liveGames.isEmpty {
@@ -934,7 +934,7 @@ struct TeamGameRow: View {
             HStack {
                 stateBadge
                 if let round = roundLabel {
-                    Text(round)
+                    Text(L(round))
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
@@ -1000,7 +1000,7 @@ struct TeamGameRow: View {
             if game.status.type.state == "in" {
                 Circle().fill(Color.red).frame(width: 6, height: 6)
             }
-            Text(stateLabel)
+            Text(L(stateLabel))
                 .font(.system(size: 10, weight: .black))
                 .kerning(0.6)
         }
@@ -1150,7 +1150,7 @@ struct BracketMatchCard: View {
                 if game.status.type.state == "in" {
                     Circle().fill(Color.red).frame(width: 5, height: 5)
                 }
-                Text(footer)
+                Text(L(footer))
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(game.status.type.state == "in" ? Color.red : Color.secondary)
                     .lineLimit(1)

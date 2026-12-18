@@ -493,7 +493,7 @@ struct TeamDetailPage: View {
                     guard SwipeTapGuard.tapsAllowed else { return }
                     selectTab(t)
                 }) {
-                    Text(t.rawValue)
+                    Text(L(t.rawValue))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(tab == t ? .black : .white.opacity(0.85))
                         .lineLimit(1)
@@ -762,7 +762,7 @@ struct TeamDetailPage: View {
             }
 
             if let label = seasonStats?.seasonLabel {
-                Text(label)
+                Text(L(label))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.4))
                     .padding(.horizontal, 22)
@@ -774,7 +774,7 @@ struct TeamDetailPage: View {
         VStack(spacing: 0) {
             ForEach(Array(category.stats.enumerated()), id: \.element.id) { index, stat in
                 HStack(spacing: 12) {
-                    Text(stat.label)
+                    Text(L(stat.label))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(2)
@@ -958,7 +958,7 @@ struct TeamDetailPage: View {
     }
 
     private func emptyNote(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity)
@@ -1127,7 +1127,7 @@ struct TeamDetailPage: View {
                         .kerning(0.5)
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
-                    Text(rec.summary)
+                    Text(L(rec.summary))
                         .font(.system(size: 20, weight: .heavy))
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -1188,7 +1188,7 @@ struct TeamDetailPage: View {
     /// run to several paragraphs and would otherwise own the whole tab.
     private func aboutCard(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(text)
+            Text(L(text))
                 .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(.white.opacity(0.78))
                 .lineSpacing(3)
@@ -1223,7 +1223,7 @@ struct TeamDetailPage: View {
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(Color(white: 0.17)))
             VStack(alignment: .leading, spacing: 1) {
-                Text(label)
+                Text(L(label))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.5))
                 Text(value)

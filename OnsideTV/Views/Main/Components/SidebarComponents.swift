@@ -8,7 +8,7 @@ struct GlassSidebarRow: View {
     
     var body: some View {
         HStack {
-            Text(title)
+            Text(L(title))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(isSelected ? .white : .white.opacity(0.7))
             Spacer()
