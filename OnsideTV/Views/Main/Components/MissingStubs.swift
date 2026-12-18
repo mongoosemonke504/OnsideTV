@@ -139,6 +139,9 @@ struct SearchView: View {
     /// touching one — "arse" → Arsenal leads the results; "sports" → the
     /// channels lead and the follow rows sit below them.
     @State private var favoritableLeads = false
+    /// The Coming Up row whose options are open.
+    @State private var airingChoice: UpcomingAiring?
+    @ObservedObject private var recordingManager = RecordingManager.shared
 
     private func rankFavoritables() {
         guard let svm = scoreViewModel else {
@@ -447,6 +450,30 @@ struct SearchView: View {
         // The catalog arrives after launch — re-rank once it does, so a search
         // run before it loaded doesn't sit there showing nothing to follow.
         .task(id: scoreViewModel?.teamCatalog.count ?? 0) { rankFavoritables() }
+        .confirmationDialog(airingChoice?.program.title ?? "", isPresented: Binding(
+            get: { airingChoice != nil }, set: { if !$0 { airingChoice = nil } }),
+                            titleVisibility: .visible, presenting: airingChoice) { airing in
+            if let existing = scheduledRecording(for: airing) {
+                Button("Cancel This Recording", role: .destructive) {
+                    viewModel.triggerHaptic(.light)
+                    recordingManager.deleteRecording(existing)
+                }
+            } else {
+                Button("Record This Episode") { recordAiring(airing) }
+            }
+            if let series = SeriesRecorder.shared.series(for: airing.program.title, channel: airing.channel) {
+                Button("Stop Recording Series", role: .destructive) { SeriesRecorder.shared.remove(series.id) }
+            } else {
+                Button("Record Series") {
+                    viewModel.triggerNotificationHaptic(.success)
+                    SeriesRecorder.shared.add(airing.program, channel: airing.channel)
+                }
+            }
+            Button("Watch \(airing.channel.name) Now") { playAction(airing.channel) }
+            Button("Cancel", role: .cancel) {}
+        } message: { airing in
+            Text("\(airing.channel.name) · \(Self.airingTime(airing.program))")
+        }
     }
 
     // MARK: - Header
@@ -766,6 +793,11 @@ struct SearchView: View {
                 }
             }
 
+            if scope == .all || scope == .epg {
+                let later = viewModel.filteredUpcoming
+                if !later.isEmpty { comingUpSection(scope == .all ? Array(later.prefix(5)) : later, total: later.count, scope: scope) }
+            }
+
             if scope == .teams || (scope == .all && !favoritableLeads) { favoritableSection(for: scope) }
 
             if scope == .all || scope == .recordings {
@@ -807,7 +839,7 @@ struct SearchView: View {
                 if viewModel.filteredCategories.isEmpty { noResults }
             } else if scope == .teams {
                 if !hasFavoritableResults { noResults }
-            } else if topResult == nil && recordingMatches.isEmpty
+            } else if topResult == nil && recordingMatches.isEmpty && viewModel.filteredUpcoming.isEmpty
                         && viewModel.filteredCategories.isEmpty
                         && !hasFavoritableResults {
                 noResults
@@ -850,6 +882,105 @@ struct SearchView: View {
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .padding(.bottom, 20)
+    }
+
+    // MARK: - Coming up
+
+    private func scheduledRecording(for airing: UpcomingAiring) -> Recording? {
+        recordingManager.recordings.first {
+            $0.channelName == airing.channel.name
+                && abs($0.startTime.timeIntervalSince(airing.program.start)) < 90
+                && ($0.status == .scheduled || $0.status == .recording)
+        }
+    }
+
+    private func recordAiring(_ airing: UpcomingAiring) {
+        guard scheduledRecording(for: airing) == nil else { return }
+        viewModel.triggerNotificationHaptic(.success)
+        let category = viewModel.categories.first { $0.id == airing.channel.categoryID }
+        recordingManager.scheduleRecording(
+            channel: airing.channel,
+            startTime: airing.program.start,
+            endTime: airing.program.stop,
+            programTitle: airing.program.title,
+            programDescription: airing.program.description,
+            category: .guess(channel: airing.channel, category: category, program: airing.program),
+            episode: airing.program.episode)
+    }
+
+    /// "Today 8:00 PM", "Tomorrow 8:00 PM", "Fri 8:00 PM", "Dec 30 8:00 PM".
+    static func airingTime(_ program: EPGProgram) -> String {
+        let cal = Calendar.current
+        let time = program.start.formatted(date: .omitted, time: .shortened)
+        if cal.isDateInToday(program.start) { return "Today \(time)" }
+        if cal.isDateInTomorrow(program.start) { return "Tomorrow \(time)" }
+        if program.start.timeIntervalSinceNow < 6 * 86_400 {
+            return "\(program.start.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+        }
+        return "\(program.start.formatted(.dateTime.month(.abbreviated).day())) \(time)"
+    }
+
+    private func comingUpSection(_ airings: [UpcomingAiring], total: Int, scope: Scope) -> some View {
+        LazyVStack(alignment: .leading, spacing: 4) {
+            Text("Coming Up")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.white)
+            ForEach(airings) { airing in
+                comingUpRow(airing)
+            }
+            if scope == .all && total > airings.count {
+                Button {
+                    setScope(.epg)
+                } label: {
+                    Text("See all \(total)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func comingUpRow(_ airing: UpcomingAiring) -> some View {
+        let scheduled = scheduledRecording(for: airing) != nil
+        let series = SeriesRecorder.shared.series(for: airing.program.title, channel: airing.channel) != nil
+        var detail = [airing.channel.name]
+        if let ep = airing.program.episode {
+            let text = SeriesRecordingsView.episodeText(ep)
+            if !text.isEmpty { detail.append(text) }
+        }
+        return Button {
+            guard SwipeTapGuard.tapsAllowed else { return }
+            viewModel.triggerSelectionHaptic()
+            airingChoice = airing
+        } label: {
+            HStack(spacing: 12) {
+                channelIcon(airing.channel, size: 44, cornerRadius: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(airing.program.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(Self.airingTime(airing.program))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(1)
+                    Text(detail.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: series ? "repeat.circle.fill" : scheduled ? "checkmark.circle.fill" : "record.circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(series || scheduled ? .green : .white.opacity(0.65))
+                    .frame(width: 40, height: 40)
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func topResultCard(_ channel: StreamChannel, isLive: Bool) -> some View {

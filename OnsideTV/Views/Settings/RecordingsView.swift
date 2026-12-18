@@ -76,6 +76,8 @@ private struct StorageItem: Identifiable {
 struct RecordingsView: View {
     @ObservedObject var manager = RecordingManager.shared
     @State private var selectedRecording: Recording?
+    /// The recording being handed to the share sheet.
+    @State private var exporting: Recording?
     @State private var showRenameAlert = false
     @State private var recordingToRename: Recording?
     @State private var newNameInput = ""
@@ -289,6 +291,7 @@ struct RecordingsView: View {
                 }
             }
         }
+        .modifier(RecordingExportSheet(recording: $exporting))
         .fullScreenCover(item: $selectedRecording) { recording in
             RecordingPlayerView(recording: recording, viewModel: viewModel, onPlayChannel: { channel in
                 // Leave the recording, then open the channel live once the
@@ -588,6 +591,19 @@ struct RecordingsView: View {
                                 }
                             } label: {
                                 Label("Rename", systemImage: "pencil")
+                            }
+                            if group.recordings.count > 1 {
+                                Menu {
+                                    ForEach(group.recordings.sorted { $0.createdAt > $1.createdAt }) { rec in
+                                        Button(rec.displayName + " · " + shortDate(rec.startTime)) { exporting = rec }
+                                    }
+                                } label: {
+                                    Label("Export", systemImage: "square.and.arrow.up")
+                                }
+                            } else if let rec = group.latestRecording {
+                                Button { exporting = rec } label: {
+                                    Label("Export", systemImage: "square.and.arrow.up")
+                                }
                             }
                             Divider()
                             Button(role: .destructive) {
@@ -1033,6 +1049,8 @@ struct RecordingsCategoryView: View {
 
     @ObservedObject private var manager = RecordingManager.shared
     @State private var selectedRecording: Recording?
+    /// The recording being handed to the share sheet.
+    @State private var exporting: Recording?
     @State private var showRenameAlert = false
     @State private var recordingToRename: Recording?
     @State private var newNameInput = ""
@@ -1129,6 +1147,7 @@ struct RecordingsCategoryView: View {
             }
         }
         .tint(.white)
+        .modifier(RecordingExportSheet(recording: $exporting))
         .fullScreenCover(item: $selectedRecording) { recording in
             RecordingPlayerView(recording: recording, viewModel: viewModel, onPlayChannel: { channel in
                 // Leave the recording, then open the channel live once the
@@ -1185,6 +1204,19 @@ struct RecordingsCategoryView: View {
                                 }
                             } label: {
                                 Label("Rename", systemImage: "pencil")
+                            }
+                            if group.recordings.count > 1 {
+                                Menu {
+                                    ForEach(group.recordings.sorted { $0.createdAt > $1.createdAt }) { rec in
+                                        Button(rec.displayName + " · " + shortDate(rec.startTime)) { exporting = rec }
+                                    }
+                                } label: {
+                                    Label("Export", systemImage: "square.and.arrow.up")
+                                }
+                            } else if let rec = group.latestRecording {
+                                Button { exporting = rec } label: {
+                                    Label("Export", systemImage: "square.and.arrow.up")
+                                }
                             }
                             Divider()
                             Button(role: .destructive) {

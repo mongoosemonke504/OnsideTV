@@ -23,6 +23,8 @@ class ChannelViewModel: ObservableObject {
     
     
     @Published var filteredEPGChannels: [StreamChannel] = []
+    /// Search: later airings whose title matches, soonest first.
+    @Published var filteredUpcoming: [UpcomingAiring] = []
     @Published var filteredNameChannels: [StreamChannel] = []
     @Published var filteredCategories: [StreamCategory] = []
     @Published var recentQueries: [String] = []
@@ -1077,7 +1079,7 @@ class ChannelViewModel: ObservableObject {
     }
     
     func reset() {
-        self.channels = []; self.categories = []; self.filteredEPGChannels = []; self.filteredNameChannels = []; self.filteredCategories = []; self.sportsChannels = [:]
+        self.channels = []; self.categories = []; self.filteredEPGChannels = []; self.filteredUpcoming = []; self.filteredNameChannels = []; self.filteredCategories = []; self.sportsChannels = [:]
         self.searchText = ""; self.errorMessage = nil; self.isLoading = false; self.isSearchingGame = false
         self.multiViewSlots = [nil, nil, nil, nil]; self.multiViewModeActive = false; self.suggestedChannels = []
         self.showSelectionSheet = false; self.epgData = [:]
@@ -1657,6 +1659,7 @@ class ChannelViewModel: ObservableObject {
         // Empty query — clear everything and bail. (Don't show a spinner.)
         if query.isEmpty {
             self.filteredEPGChannels = []
+            self.filteredUpcoming = []
             self.filteredNameChannels = []
             self.filteredCategories = []
             self.isSearching = false
@@ -1668,6 +1671,7 @@ class ChannelViewModel: ObservableObject {
         // the threshold on the next keystroke and we'll run for real then.
         if query.count < Self.searchMinChars {
             self.filteredEPGChannels = []
+            self.filteredUpcoming = []
             self.filteredNameChannels = []
             self.filteredCategories = []
             self.isSearching = false
@@ -1693,6 +1697,7 @@ class ChannelViewModel: ObservableObject {
             let epg           = await self.epgData
             let now           = await self.currentTime
             let manualOrder   = await self.manualChannelOrder
+            let favorites     = await self.favoriteIDs
             let tokens        = searchQuery.lowercased()
                                     .components(separatedBy: " ")
                                     .filter { !$0.isEmpty }
@@ -1703,6 +1708,10 @@ class ChannelViewModel: ObservableObject {
             var epgMatches:  [StreamChannel] = []
             var nameMatches: [StreamChannel] = []
             var catMatches:  [StreamCategory] = []
+            var upcoming:    [UpcomingAiring] = []
+            // The guide is read once per channel id: copies of a channel share it.
+            var scannedGuides = Set<String>()
+            var guideOwners: [String: [StreamChannel]] = [:]
 
             // Cap-aware scan — once both buckets are full we can stop scanning
             // entirely. Categories are tiny so we always finish those.
@@ -1723,16 +1732,34 @@ class ChannelViewModel: ObservableObject {
                     guideMatch = tokens.allSatisfy { lowerGuide.contains($0) }
                 }
 
+                if let eID = channel.epgID, epg[eID] != nil { guideOwners[eID, default: []].append(channel) }
+
                 if guideMatch {
                     if epgMatches.count < resultCap { epgMatches.append(channel) }
                 } else if nameMatch {
                     if nameMatches.count < resultCap { nameMatches.append(channel) }
                 }
 
-                // Early exit — both buckets full, nothing more to find.
-                if epgMatches.count >= resultCap && nameMatches.count >= resultCap {
-                    break
+            }
+
+            // Later airings. Every channel sharing a guide shows the same
+            // thing, so each guide is read once and the best copy is kept.
+            if !Task.isCancelled {
+                let horizon = now.addingTimeInterval(14 * 86_400)
+                for (eID, owners) in guideOwners where scannedGuides.insert(eID).inserted {
+                    guard let schedule = epg[eID] else { continue }
+                    var hits: [EPGProgram] = []
+                    for program in schedule where program.start > now && program.start < horizon {
+                        let lower = program.title.lowercased()
+                        if tokens.allSatisfy({ lower.contains($0) }) { hits.append(program) }
+                    }
+                    guard !hits.isEmpty else { continue }
+                    let best = UpcomingAiring.bestChannel(owners, favorites: favorites, order: orderMap)
+                    for program in hits {
+                        upcoming.append(UpcomingAiring(channel: best, program: program, copies: owners.count))
+                    }
                 }
+                upcoming = UpcomingAiring.merged(upcoming, favorites: favorites, order: orderMap, cap: 60)
             }
 
             for cat in allCategories where !cat.isHidden {
@@ -1748,15 +1775,17 @@ class ChannelViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
 
             let finalCatMatches = catMatches
+            let finalUpcoming = upcoming
             await MainActor.run {
                 self.filteredEPGChannels  = sortedEPG
+                self.filteredUpcoming     = finalUpcoming
                 self.filteredNameChannels = sortedName
                 self.filteredCategories   = finalCatMatches
                 self.isSearching = false
 
                 // Only persist queries the user clearly committed to — skip
                 // the partial-typing noise that fired on every keystroke.
-                if (!sortedEPG.isEmpty || !sortedName.isEmpty || !finalCatMatches.isEmpty) && searchQuery.count > 2 {
+                if (!sortedEPG.isEmpty || !sortedName.isEmpty || !finalCatMatches.isEmpty || !finalUpcoming.isEmpty) && searchQuery.count > 2 {
                     self.addRecentQuery(searchQuery)
                 }
             }
